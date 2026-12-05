@@ -32,22 +32,28 @@ syncCoverProgress();
 
 if ('IntersectionObserver' in window) {
   const revealSections = document.querySelectorAll([
+    '#hero .cover-inner',
     '#about .section-title', '.about-panel',
     '#why-us-title', '.why-us-intro', '.why-us-options details', '.why-us-visual',
     '#booking-comparison-title', '.comparison-card', '.comparison-summary',
-    '#work-process .section-title', '.process-question', '.process-choices', '.process-panel',
-    '#finder', '#results', '#sports .section-heading', '#sports .sport', 'footer .container',
+    '#work-process .section-title', '.process-question', '.process-choices', '.process-panels',
+    '#finder', '#results', '#sports .section-title', '#sports .sport',
+    '#reviews .section-title', '.reviews-layout', '.footer-grid', '.footer-bottom',
   ].join(', '));
   const revealObserver = new IntersectionObserver(entries => {
     for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.remove('reveal-pending');
-      revealObserver.unobserve(entry.target);
+      const { target, boundingClientRect, isIntersecting } = entry;
+      if (isIntersecting) {
+        target.classList.remove('reveal-pending');
+      } else {
+        target.classList.toggle('reveal-from-top', boundingClientRect.height > 0 && boundingClientRect.bottom <= 0);
+        target.classList.add('reveal-pending');
+      }
     }
-  }, { rootMargin: '0px 0px -12px 0px', threshold: 0.05 });
+  });
 
   for (const section of revealSections) {
-    section.classList.add('scroll-reveal', 'reveal-pending');
+    section.classList.add('scroll-reveal');
     revealObserver.observe(section);
   }
 }
@@ -75,11 +81,20 @@ processChoices.forEach(choice => {
 
 const finder = byId('finder');
 const startFinder = byId('start-finder');
-startFinder.addEventListener('click', () => {
+
+function openFinder(focusField) {
   byId('finder-area').hidden = false;
   startFinder.setAttribute('aria-expanded', 'true');
   finder.scrollIntoView({block:'center'});
-  finder.elements.sport.focus({preventScroll:true});
+  focusField.focus({preventScroll:true});
+}
+
+startFinder.addEventListener('click', () => openFinder(finder.elements.sport));
+byId('sports').querySelectorAll('[data-sport]').forEach(option => {
+  option.addEventListener('click', () => {
+    finder.elements.sport.value = option.dataset.sport;
+    openFinder(finder.elements.date);
+  });
 });
 
 const panel = byId('panel');
@@ -329,7 +344,7 @@ sportMenu.addEventListener('keydown', event => {
     sportMenu.querySelector('summary').focus();
   }
 });
-for(const option of document.querySelectorAll('[data-sport]')) option.onclick=()=>{
+for(const option of sportMenu.querySelectorAll('[data-sport]')) option.onclick=()=>{
   sportMenu.open = false;
   finder.elements.sport.value=option.dataset.sport;
   if (finder.closest('[hidden]')) {
@@ -339,6 +354,62 @@ for(const option of document.querySelectorAll('[data-sport]')) option.onclick=()
   finder.scrollIntoView({block:'center'});
   finder.elements.date.focus({preventScroll:true});
 };
+
+const reviewForm = byId('review-form');
+const reviewSubmit = byId('review-submit');
+const reviewFeedback = byId('review-feedback');
+const reviewList = byId('review-list');
+const reviewListStatus = byId('review-list-status');
+
+async function loadReviews() {
+  reviewListStatus.textContent = 'Đang tải đánh giá…';
+  try {
+    const reviews = await api('/reviews');
+    reviewList.replaceChildren(...reviews.map(review => {
+      const entry = el('li', undefined, 'review-entry');
+      const header = el('div', undefined, 'review-entry-head');
+      const stars = el('span', '★'.repeat(review.rating) + '☆'.repeat(5 - review.rating), 'review-stars');
+      stars.setAttribute('role', 'img');
+      stars.setAttribute('aria-label', `${review.rating} trên 5 sao`);
+      header.append(el('strong', review.full_name), stars);
+      entry.append(header, el('p', review.comment));
+      return entry;
+    }));
+    reviewListStatus.textContent = reviews.length ? '' : 'Chưa có đánh giá nào.';
+  } catch (error) {
+    reviewListStatus.textContent = error.message;
+  }
+}
+
+reviewForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!user) {
+    auth(() => {
+      panel.close();
+      reviewForm.requestSubmit();
+    });
+    return;
+  }
+
+  const values = new FormData(reviewForm);
+  reviewSubmit.disabled = true;
+  reviewFeedback.textContent = 'Đang gửi đánh giá…';
+  try {
+    const result = await api('/reviews', {
+      rating: Number(values.get('rating')),
+      comment: values.get('comment'),
+    });
+    reviewForm.reset();
+    reviewFeedback.textContent = result.message;
+    await loadReviews();
+  } catch (error) {
+    reviewFeedback.textContent = error.message;
+  } finally {
+    reviewSubmit.disabled = false;
+  }
+});
+
+loadReviews();
 
 const rentalDays = ['T2','T3','T4','T5','T6','T7','CN'];
 const pricePath = '/bookings/pricing';

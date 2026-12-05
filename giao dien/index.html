@@ -63,20 +63,14 @@
 </section>
 <div class="container content" id="finder-area" hidden>
 <form id="finder" class="finder">
-<label><span><i class="bi bi-dribbble"></i> Môn thể thao</span><select name="sport"><option value="">Tất cả các môn</option><option value="BADMINTON">Cầu lông</option><option value="PICKLEBALL">Pickleball</option><option value="TABLE_TENNIS">Bóng bàn</option><option value="VOLLEYBALL">Bóng chuyền</option></select></label>
+<label><span><i class="bi bi-dribbble"></i> Môn thể thao</span><select name="sport"><option value="">Tất cả các môn</option><option value="BADMINTON">Cầu lông</option><option value="PICKLEBALL">Pickleball</option><option value="TABLE_TENNIS">Bóng bàn</option><option value="VOLLEYBALL">Bóng chuyền</option><option value="TENNIS">Tennis</option></select></label>
 <label><span><i class="bi bi-calendar3"></i> Ngày chơi</span><input type="date" name="date" required></label>
 <label><span><i class="bi bi-clock"></i> Bắt đầu</span><input type="time" name="time" required value="18:00"></label>
 <label><span><i class="bi bi-hourglass-split"></i> Thời lượng</span><select name="minutes"><option value="60">60 phút</option><option value="90">90 phút</option><option value="120">120 phút</option></select></label>
 <button class="cta" type="submit"><i class="bi bi-search"></i> Tìm sân trống</button>
 </form>
 <section id="results" hidden tabindex="-1"><h2>Sân trong khung giờ đã chọn</h2><div id="matches" aria-live="polite"></div></section>
-<section id="sports" hidden><div class="section-heading"><div><p class="eyebrow"><b></b> KHÁM PHÁ</p><h2>Chọn môn thể thao</h2></div></div>
-<div class="sport-grid">
-<button type="button" class="sport badminton" data-sport="BADMINTON"><span class="sport-art" aria-hidden="true"></span><span class="sport-title">Cầu lông<i class="bi bi-arrow-up-right"></i></span></button>
-<button type="button" class="sport pickle" data-sport="PICKLEBALL"><span class="sport-art" aria-hidden="true"></span><span class="sport-title">Pickleball<i class="bi bi-arrow-up-right"></i></span></button>
-<button type="button" class="sport table-tennis" data-sport="TABLE_TENNIS"><span class="sport-art" aria-hidden="true"></span><span class="sport-title">Bóng bàn<i class="bi bi-arrow-up-right"></i></span></button>
-<button type="button" class="sport volley" data-sport="VOLLEYBALL"><span class="sport-art" aria-hidden="true"></span><span class="sport-title">Bóng chuyền<i class="bi bi-arrow-up-right"></i></span></button>
-</div></section></div>
+</div>
 <section id="about" class="about" aria-labelledby="about-title">
   <div class="container">
     <div class="section-title">
@@ -284,7 +278,111 @@
     </div>
   </div>
 </section>
+<section id="sports" class="booking-sports" aria-labelledby="booking-sports-title">
+  <div class="container">
+    <div class="section-title">
+      <h2 id="booking-sports-title">ĐẶT SÂN NGAY</h2>
+    </div>
+    <div class="sport-grid">
+      <button type="button" class="sport badminton" data-sport="BADMINTON" aria-controls="finder-area">
+        <span class="sport-art" aria-hidden="true"></span>
+        <span class="sport-title">Cầu lông</span>
+      </button>
+      <button type="button" class="sport table-tennis" data-sport="TABLE_TENNIS" aria-controls="finder-area">
+        <span class="sport-art" aria-hidden="true"></span>
+        <span class="sport-title">Bóng bàn</span>
+      </button>
+      <button type="button" class="sport pickle" data-sport="PICKLEBALL" aria-controls="finder-area">
+        <span class="sport-art" aria-hidden="true"></span>
+        <span class="sport-title">Pickleball</span>
+      </button>
+      <button type="button" class="sport tennis" data-sport="TENNIS" aria-controls="finder-area">
+        <span class="sport-art" aria-hidden="true"></span>
+        <span class="sport-title">Tennis</span>
+      </button>
+    </div>
+  </div>
+</section>
+<section id="reviews" class="reviews" aria-labelledby="reviews-title">
+  <div class="container">
+    <div class="section-title">
+      <h2 id="reviews-title">
+        <i class="bi bi-arrow-down-right" aria-hidden="true"></i>
+        <span>Đánh giá về chúng tôi</span>
+      </h2>
+    </div>
+    <div class="reviews-layout">
+      <form class="review-form" id="review-form">
+        <h3>Viết đánh giá</h3>
+        <fieldset>
+          <legend>Chọn số sao</legend>
+          <div class="review-rating">
+            <label><input class="visually-hidden" type="radio" name="rating" value="1" aria-label="1 sao" required><i class="bi bi-star-fill" aria-hidden="true"></i></label>
+            <label><input class="visually-hidden" type="radio" name="rating" value="2" aria-label="2 sao"><i class="bi bi-star-fill" aria-hidden="true"></i></label>
+            <label><input class="visually-hidden" type="radio" name="rating" value="3" aria-label="3 sao"><i class="bi bi-star-fill" aria-hidden="true"></i></label>
+            <label><input class="visually-hidden" type="radio" name="rating" value="4" aria-label="4 sao"><i class="bi bi-star-fill" aria-hidden="true"></i></label>
+            <label><input class="visually-hidden" type="radio" name="rating" value="5" aria-label="5 sao"><i class="bi bi-star-fill" aria-hidden="true"></i></label>
+          </div>
+        </fieldset>
+        <label for="review-comment">Nhận xét</label>
+        <textarea id="review-comment" name="comment" rows="4" maxlength="500" required></textarea>
+        <p class="review-hint">Mỗi tài khoản có một đánh giá. Gửi lại sẽ cập nhật đánh giá trước đó.</p>
+        <button type="submit" class="action" id="review-submit">Gửi đánh giá</button>
+        <p id="review-feedback" class="review-feedback" role="status"></p>
+      </form>
+      <div class="review-feed">
+        <h3>Đánh giá gần đây</h3>
+        <p id="review-list-status" class="review-hint" role="status"></p>
+        <ul id="review-list" class="review-list"></ul>
+      </div>
+    </div>
+  </div>
+</section>
 </main>
-<footer><div class="container"><strong>CourtPulse.</strong><span>Đặt sân thể thao tại Hà Nội</span><small>Thiết kế từ <a href="https://bootstrapmade.com/">BootstrapMade</a></small></div></footer>
+<footer id="site-footer" class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-intro">
+        <a class="footer-brand" href="#hero">CourtPulse<span>.</span></a>
+        <p>Đặt sân thể thao tại Hà Nội</p>
+        <a class="footer-cta" href="#sports">Đặt sân ngay <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+      </div>
+      <nav class="footer-links" aria-labelledby="footer-about-title">
+        <h2 id="footer-about-title">Giới thiệu</h2>
+        <ul>
+          <li><a href="#about">Về chúng tôi</a></li>
+          <li><a href="#why-us">Vì sao chọn CourtPulse?</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-links" aria-labelledby="footer-booking-title">
+        <h2 id="footer-booking-title">Đặt sân</h2>
+        <ul>
+          <li><a href="#sports">Chọn môn thể thao</a></li>
+          <li><a href="#work-process">Quy trình hoạt động</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-links" aria-labelledby="footer-reviews-title">
+        <h2 id="footer-reviews-title">Đánh giá</h2>
+        <ul>
+          <li><a href="#reviews">Xem đánh giá</a></li>
+          <li><a href="#review-form">Viết đánh giá</a></li>
+        </ul>
+      </nav>
+      <div class="footer-links footer-contact">
+        <h2>Liên hệ</h2>
+        <a class="footer-phone" href="tel:+84859309411">
+          <i class="bi bi-telephone" aria-hidden="true"></i> (+84) 0859309411
+        </a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <div class="footer-credits">
+        <small>© CourtPulse</small>
+        <small>Designed by <a href="https://bootstrapmade.com/">BootstrapMade</a></small>
+      </div>
+      <small class="footer-demo-note">đây là trang web demo của nhóm sinh viên, chưa áp dụng vào kinh doanh thực tế, mọi sản phẩm tính năng chỉ là thử nghiệm</small>
+    </div>
+  </div>
+</footer>
 <dialog id="panel" aria-labelledby="panel-title"><div class="dialog-head"><h2 id="panel-title"></h2><button id="close" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></div><div id="panel-body"></div><p id="feedback" role="status"></p></dialog>
 </body></html>
