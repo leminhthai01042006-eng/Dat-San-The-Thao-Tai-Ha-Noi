@@ -2,7 +2,22 @@ const { randomBytes } = require("node:crypto");
 const db = require("../../config/db");
 const { transferEligibility } = require("./bank-transfer");
 
-async function createBooking({ userId, courtId, startTime, endTime }) {
+async function quoteRent(connection, courtId, startTime, endTime) {
+  await connection.execute("CALL sp_bao_gia_thue_san(?, ?, ?, @quoted_rent)", [courtId, startTime, endTime]);
+  const [[row]] = await connection.query("SELECT @quoted_rent AS amount");
+  return row.amount;
+}
+
+async function getQuote(courtId, startTime, endTime) {
+  const connection = await db.getConnection();
+  try {
+    return await quoteRent(connection, courtId, startTime, endTime);
+  } finally {
+    connection.release();
+  }
+}
+
+async function createBooking({ userId, courtId, startTime, endTime, expectedRent }) {
   const bookingCode = randomBytes(16).toString("hex");
   const connection = await db.getConnection();
 
@@ -12,6 +27,10 @@ async function createBooking({ userId, courtId, startTime, endTime }) {
     await connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
     await connection.beginTransaction();
 
+    const amount = await quoteRent(connection, courtId, startTime, endTime);
+    if (expectedRent !== undefined && Number(expectedRent) !== Number(amount)) {
+      throw Object.assign(new Error("Giá sân vừa thay đổi."), { code: "PRICE_CHANGED" });
+    }
     const [result] = await connection.execute(
       `
       INSERT INTO BOOKINGS (
@@ -19,14 +38,14 @@ async function createBooking({ userId, courtId, startTime, endTime }) {
         start_time, end_time, court_rental_amount
       )
       SELECT ?, c.facility_id, c.court_id, ?, ?, ?,
-             ROUND(c.price_per_hour * TIMESTAMPDIFF(MINUTE, ?, ?) / 60, 2)
+             ?
       FROM COURTS AS c
       JOIN FACILITIES AS f ON f.facility_id = c.facility_id
       WHERE c.court_id = ?
         AND c.status = 'Available' AND c.deleted_at IS NULL
         AND f.is_active = 1 AND f.deleted_at IS NULL
     `,
-      [bookingCode, userId, startTime, endTime, startTime, endTime, courtId],
+      [bookingCode, userId, startTime, endTime, amount, courtId],
     );
 
     if (result.affectedRows === 0) {
@@ -251,6 +270,7 @@ async function expirePendingBookings() {
   return result.affectedRows;
 }
 module.exports = {
+  getQuote,
   findBookingByUser,
   createBooking,
   listBookingsByUser,

@@ -7,6 +7,7 @@ async function findAvailableCourts({
   sportType = null,
   maxPrice = null,
   includeStatus = false,
+  showOutside = false,
   facilityIds = null,
 }) {
   if (facilityIds?.length === 0) return [];
@@ -37,13 +38,15 @@ async function findAvailableCourts({
         AND f.deleted_at IS NULL
         AND (? IS NULL OR f.district = ?)
         AND (? IS NULL OR c.sport_type = ?)
-        AND (? IS NULL OR c.price_per_hour <= ?)
+
         ${facilityFilter}
     ),
     court_status AS (
       SELECT m.court_id, m.court_name, m.sport_type, m.price_per_hour,
              m.requires_approval, m.facility_id, m.facility_name,
              m.address, m.district, m.image_url, m.cancel_before_minutes,
+             fn_court_rent(m.court_id, m.starts_at, m.ends_at) AS rental_amount,
+             TIMESTAMPDIFF(MINUTE,m.starts_at,m.ends_at) AS minutes,
              (SELECT COUNT(*)
               FROM BOOKINGS AS b
               WHERE b.court_id = m.court_id
@@ -53,16 +56,12 @@ async function findAvailableCourts({
                 AND b.start_time < m.ends_at
                 AND b.end_time > m.starts_at) AS booking_count
       FROM matching_courts AS m
-      WHERE m.starts_at >= TIMESTAMP(m.operating_date, m.open_time)
-        AND m.ends_at <= TIMESTAMP(
-          DATE_ADD(m.operating_date, INTERVAL m.is_overnight DAY),
-          m.close_time
-        )
     )
     SELECT *
     FROM court_status
-    WHERE ? OR booking_count = 0
-    ORDER BY price_per_hour, court_id
+    WHERE (? OR rental_amount IS NOT NULL) AND (? OR booking_count = 0 OR rental_amount IS NULL)
+      AND (? IS NULL OR rental_amount * 60 <= ? * minutes)
+    ORDER BY rental_amount IS NULL, rental_amount, court_id
   `;
   const params = [
       startTime,
@@ -71,10 +70,8 @@ async function findAvailableCourts({
       district,
       sportType,
       sportType,
-      maxPrice,
-      maxPrice,
       ...(facilityIds ?? []),
-      includeStatus ? 1 : 0,
+      showOutside ? 1 : 0, includeStatus ? 1 : 0, maxPrice, maxPrice,
   ];
   let courts;
   try {

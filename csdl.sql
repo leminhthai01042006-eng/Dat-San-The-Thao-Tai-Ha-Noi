@@ -1,3 +1,7 @@
+-- Bản tích hợp cho bài tập nhóm: sports_court_booking.
+-- Cài mới: chạy toàn bộ file bằng MySQL 8.0.16 trở lên.
+-- Nếu đã cài csdl.sql của nhóm: chỉ chạy phần PHAN BO SUNG GIA THEO GIO ở cuối.
+-- Dữ liệu từ database bản gọn dat_san_db cần được chuyển riêng nếu muốn sử dụng.
 -- =====================================================================================
 -- COURTPULSE DB v3 (MySQL 8.0.16+) - Schema cài mới
 -- =====================================================================================
@@ -5,7 +9,7 @@
 -- * Chỉ dùng cho CÀI MỚI, không DROP bảng; CREATE TABLE sẽ lỗi nếu bảng đã tồn tại.
 --   DB đang chạy cần migration ALTER riêng, KHÔNG chạy file này lên production hiện có.
 -- * Mục 9 (function/procedure/trigger) dùng DROP ... IF EXISTS nên chạy lại được nhiều lần.
--- * Chạy: mysql --default-character-set=utf8mb4 < schema_v3_clean.sql
+-- * Chạy: mysql --default-character-set=utf8mb4 < dat_san_tich_hop.sql
 --
 -- GIAO THỨC BẮT BUỘC PHÍA ỨNG DỤNG:
 --   1. Mỗi kết nối: SET time_zone = '+07:00'; SET @app_user_id = <user_id>;
@@ -1505,3 +1509,87 @@ DELIMITER ;
 --   default-time-zone = '+07:00'
 --   transaction-isolation = READ-COMMITTED
 --   sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'
+
+
+-- ===== PHAN BO SUNG GIA THEO GIO =====
+-- DB đã cài: chỉ chạy phần này. Sân thiếu lịch cần được chủ sân cấu hình.
+USE sports_court_booking;
+SET NAMES utf8mb4;
+DROP TRIGGER IF EXISTS trg_rental_hours_insert;
+DROP TRIGGER IF EXISTS trg_rental_hours_update;
+DROP PROCEDURE IF EXISTS sp_bao_gia_thue_san;
+DROP PROCEDURE IF EXISTS sp_ap_dung_gia_cau_long;
+DROP FUNCTION IF EXISTS fn_court_rent;
+DELIMITER $$
+CREATE FUNCTION fn_court_rent(p_court_id BIGINT UNSIGNED, p_start DATETIME, p_end DATETIME)
+RETURNS DECIMAL(18,2)
+READS SQL DATA
+BEGIN
+    DECLARE v_at, v_next DATETIME;
+    DECLARE v_rate DECIMAL(12,2);
+    DECLARE v_weighted DECIMAL(30,2) DEFAULT 0;
+
+    IF p_start IS NULL OR p_end IS NULL OR p_end <= p_start THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Giờ kết thúc phải sau giờ bắt đầu.';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM COURTS c JOIN FACILITIES f ON f.facility_id = c.facility_id
+        WHERE c.court_id = p_court_id AND c.deleted_at IS NULL AND f.deleted_at IS NULL
+          AND c.status = 'Available' AND f.is_active = 1
+          AND p_start >= TIMESTAMP(DATE(p_start) - INTERVAL (f.is_overnight AND TIME(p_start) < f.open_time) DAY, f.open_time)
+          AND p_end <= TIMESTAMP(DATE(p_start) + INTERVAL (f.is_overnight AND TIME(p_start) >= f.open_time) DAY, f.close_time)
+    ) THEN RETURN NULL; END IF;
+
+    SET v_at = p_start;
+    WHILE v_at < p_end DO
+        -- Chỉ cần xét các khung bắt đầu hôm nay hoặc hôm qua.
+        WITH dates AS (
+            SELECT DATE(v_at) AS d UNION ALL SELECT DATE(v_at) - INTERVAL 1 DAY
+        ), slots AS (
+            SELECT r.rule_id, r.price_per_hour, r.priority,
+                   TIMESTAMP(d, r.start_time) AS a,
+                   TIMESTAMP(d, r.end_time) + INTERVAL (r.end_time < r.start_time) DAY AS b
+            FROM dates JOIN pricing_rules r ON r.court_id = p_court_id
+            WHERE r.is_active = 1 AND r.is_holiday_rule = 0
+              AND (r.days_of_week_mask & (1 << WEEKDAY(d))) <> 0
+              AND (r.valid_from IS NULL OR d >= r.valid_from)
+              AND (r.valid_to IS NULL OR d <= r.valid_to)
+        )
+        SELECT (SELECT price_per_hour FROM slots WHERE a <= v_at AND v_at < b
+                         ORDER BY priority DESC, rule_id ASC LIMIT 1),
+               LEAST(p_end, DATE(v_at) + INTERVAL 1 DAY,
+                     COALESCE(MIN(CASE WHEN a > v_at THEN a END), p_end),
+                     COALESCE(MIN(CASE WHEN b > v_at THEN b END), p_end))
+          INTO v_rate, v_next FROM slots;
+        IF v_rate IS NULL THEN RETURN NULL; END IF;
+        SET v_weighted = v_weighted + TIMESTAMPDIFF(SECOND, v_at, v_next) * v_rate;
+        SET v_at = v_next;
+    END WHILE;
+    RETURN ROUND(v_weighted / 3600, 2);
+END$$
+CREATE PROCEDURE sp_bao_gia_thue_san(IN p_court_id BIGINT UNSIGNED, IN p_start DATETIME, IN p_end DATETIME, OUT p_amount DECIMAL(18,2))
+READS SQL DATA
+BEGIN
+    SET p_amount = fn_court_rent(p_court_id, p_start, p_end);
+    IF p_amount IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'OUTSIDE_RENTAL_HOURS: Ngoài khung giờ sân cho thuê.';
+    END IF;
+END$$
+
+CREATE TRIGGER trg_rental_hours_insert BEFORE INSERT ON BOOKINGS FOR EACH ROW
+BEGIN
+    IF fn_court_rent(NEW.court_id, NEW.start_time, NEW.end_time) IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'OUTSIDE_RENTAL_HOURS: Ngoài khung giờ sân cho thuê.';
+    END IF;
+END$$
+
+CREATE TRIGGER trg_rental_hours_update BEFORE UPDATE ON BOOKINGS FOR EACH ROW
+BEGIN
+    IF NEW.court_id <> OLD.court_id OR NEW.start_time <> OLD.start_time OR NEW.end_time <> OLD.end_time
+       OR (OLD.status IN ('Cancelled','Expired') AND NEW.status = 'Pending') THEN
+        IF fn_court_rent(NEW.court_id, NEW.start_time, NEW.end_time) IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'OUTSIDE_RENTAL_HOURS: Ngoài khung giờ sân cho thuê.';
+        END IF;
+    END IF;
+END$$
+DELIMITER ;
