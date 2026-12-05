@@ -9,6 +9,7 @@ const {
 } = require("./bank-transfer");
 const {
   createBooking,
+  getQuote,
   findBookingByUser,
   listBookingsByUser,
   cancelBookingByUser,
@@ -110,13 +111,7 @@ function parseVietnamTime(value) {
   return Date.parse(`${dateTime}:00+07:00`);
 }
 
-router.post("/", requireAuth, async (request, response) => {
-  if (request.user.role !== "USER") {
-    return response
-      .status(403)
-      .json({ error: "Chỉ tài khoản người chơi mới được tạo đơn." });
-  }
-
+function validateSlot(request, response, next) {
   const { court_id, start_time, end_time } = request.body ?? {};
   const start = parseVietnamTime(start_time);
   const end = parseVietnamTime(end_time);
@@ -141,10 +136,34 @@ router.post("/", requireAuth, async (request, response) => {
     });
   }
 
+  next();
+}
+
+router.post("/quote", validateSlot, async (request, response) => {
+  const { court_id, start_time, end_time } = request.body;
+  try {
+    response.json({ amount: await getQuote(court_id, start_time, end_time) });
+  } catch (error) {
+    if (error.sqlMessage?.startsWith("OUTSIDE_RENTAL_HOURS")) return response.status(422).json({error:"Ngoài khung giờ sân cho thuê."});
+    response.status(error.sqlState === "45000" ? 400 : 500).json({ error: "Không thể báo giá cho sân này." });
+  }
+});
+
+router.use("/pricing", require("./pricing.routes"));
+
+router.post("/", requireAuth, validateSlot, async (request, response) => {
+  if (request.user.role !== "USER") {
+    return response
+      .status(403)
+      .json({ error: "Chỉ tài khoản người chơi mới được tạo đơn." });
+  }
+
+  const { court_id, start_time, end_time, expected_rent } = request.body;
   try {
     const booking = await createBooking({
       userId: request.user.user_id,
       courtId: court_id,
+      expectedRent: expected_rent,
       startTime: `${start_time}:00`,
       endTime: `${end_time}:00`,
     });
@@ -157,6 +176,10 @@ router.post("/", requireAuth, async (request, response) => {
 
     return response.status(201).json(booking);
   } catch (error) {
+    if (error.sqlMessage?.startsWith("OUTSIDE_RENTAL_HOURS")) return response.status(422).json({error:"Ngoài khung giờ sân cho thuê."});
+    if (error.code === "PRICE_CHANGED") {
+      return response.status(409).json({ error: "Giá vừa thay đổi. Mở lại khung giờ để xem giá mới." });
+    }
     if (error.sqlState === "45000") {
       const message = error.sqlMessage ?? "";
       if (message.startsWith("OVERBOOKING_CONFLICT:")) {

@@ -174,7 +174,7 @@ router.post("/:facilityId/courts", requireAuth, async (request, response) => {
   const {
     court_name,
     sport_type,
-    price_per_hour,
+    rental_slots,
     requires_approval = false,
     image_url,
   } = request.body ?? {};
@@ -192,15 +192,15 @@ router.post("/:facilityId/courts", requireAuth, async (request, response) => {
     });
   }
 
-  if (
-    !Number.isSafeInteger(price_per_hour) ||
-    price_per_hour < 0 ||
-    price_per_hour > 9_999_999_999
-  ) {
-    return response.status(400).json({
-      error: "Vui lòng nhập giá thuê theo giờ bằng số đồng nguyên không âm.",
-    });
+  const clock = value => typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (!Array.isArray(rental_slots) || !rental_slots.length || rental_slots.length > 100 ||
+      rental_slots.some(r => !r || typeof r.rule_name !== "string" || !r.rule_name.trim() || r.rule_name.length > 120 ||
+        !Number.isInteger(r.days_of_week_mask) || r.days_of_week_mask < 1 || r.days_of_week_mask > 127 ||
+        !clock(r.start_time) || !clock(r.end_time) || r.start_time === r.end_time ||
+        !Number.isSafeInteger(r.price_per_hour) || r.price_per_hour < 0 || r.price_per_hour > 9999999999)) {
+    return response.status(400).json({error:"Cần ít nhất một khung cho thuê hợp lệ với ngày, giờ và đơn giá."});
   }
+  const price_per_hour = Math.min(...rental_slots.map(r => r.price_per_hour));
 
   if (typeof requires_approval !== "boolean") {
     return response.status(400).json({
@@ -214,8 +214,10 @@ router.post("/:facilityId/courts", requireAuth, async (request, response) => {
 
   const courtCode = randomUUID();
 
+  const conn = await db.getConnection();
   try {
-    const [result] = await db.execute(
+    await conn.beginTransaction();
+    const [result] = await conn.execute(
       `
       INSERT INTO COURTS (
         facility_id, sport_type, court_code, court_name,
@@ -238,17 +240,26 @@ router.post("/:facilityId/courts", requireAuth, async (request, response) => {
     );
 
     if (result.affectedRows === 0) {
+      await conn.rollback();
       return response.status(404).json({
         error: "Không tìm thấy cụm sân bạn có thể quản lý.",
       });
     }
 
+    for (const r of rental_slots) {
+      await conn.execute(`INSERT INTO pricing_rules
+        (court_id,rule_name,days_of_week_mask,start_time,end_time,price_per_hour) VALUES (?,?,?,?,?,?)`,
+        [result.insertId,r.rule_name.trim(),r.days_of_week_mask,r.start_time,r.end_time,r.price_per_hour]);
+    }
+    await conn.commit();
     return response.status(201).json({
       message: "Đã thêm sân.",
       court_id: result.insertId,
       court_code: courtCode,
     });
   } catch (error) {
+    await conn.rollback();
+    if (error.sqlState === "45000") return response.status(409).json({error:"Các khung cho thuê bị trùng."});
     if (error.code === "ER_NO_REFERENCED_ROW_2") {
       return response.status(400).json({
         error: "Môn thể thao đã chọn không có trong danh mục.",
@@ -259,7 +270,7 @@ router.post("/:facilityId/courts", requireAuth, async (request, response) => {
     return response.status(500).json({
       error: "Chưa thể thêm sân. Vui lòng thử lại.",
     });
-  }
+  } finally { conn.release(); }
 });
 router.put(
   "/:facilityId/courts/:courtId",
@@ -434,6 +445,7 @@ router.get("/search", async (request, response) => {
       district: district?.trim() ?? null,
       sportType: sport_type?.trim() ?? null,
       maxPrice: max_price === undefined ? null : Number(max_price),
+      showOutside: request.query.show_outside === "1",
       includeStatus: include_status === "1",
     });
 

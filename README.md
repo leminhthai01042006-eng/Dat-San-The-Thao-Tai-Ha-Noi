@@ -164,6 +164,15 @@ GRANT INSERT (booking_code, facility_id, court_id, user_id,
 ON sports_court_booking.BOOKINGS
 TO 'courtpulse_app'@'localhost';
 
+GRANT EXECUTE ON PROCEDURE sports_court_booking.sp_bao_gia_thue_san
+TO 'courtpulse_app'@'localhost';
+
+GRANT INSERT (court_id, rule_name, days_of_week_mask, start_time, end_time, price_per_hour, is_active),
+      UPDATE (rule_name, days_of_week_mask, start_time, end_time, price_per_hour, is_active)
+ON sports_court_booking.pricing_rules TO 'courtpulse_app'@'localhost';
+
+GRANT EXECUTE ON FUNCTION sports_court_booking.fn_court_rent TO 'courtpulse_app'@'localhost';
+
 GRANT EXECUTE ON PROCEDURE sports_court_booking.sp_lock_court_days
 TO 'courtpulse_app'@'localhost';
 
@@ -255,3 +264,9 @@ Tính năng đọc từ `FACILITIES`, `COURTS` và `BOOKINGS` qua các quan hệ
   120.000 đồng/giờ. Lượt giữ chỗ 18:30–19:30 loại sân số `4` khỏi khung
   18:00–19:00, còn khung 18:00–18:30 vẫn trả về sân đó. Sau khi hủy đơn thử,
   truy vấn khung 18:00–19:00 trả về sân số `4` trở lại.
+
+## Cập nhật giá theo khung giờ
+
+Cài mới bằng csdl.sql. Với DB đã chạy bản trước, chạy từ dòng `-- ===== PHAN BO SUNG GIA THEO GIO =====` tới cuối, sau đó cấp lại quyền EXECUTE trên sp_bao_gia_thue_san, fn_court_rent và quyền ghi pricing_rules như mục quyền backend. Khởi động lại backend và tải lại trang.
+
+Chủ sân đăng nhập, bấm tên tài khoản → Quản lý bảng giá → Thêm sân. Chọn cụm sân, môn, nhập tên và xác nhận ít nhất một khung kèm giá. Bốn khung điền sẵn chỉ là mẫu có thể sửa hoặc bỏ. Đối với sân đã có, chọn sân rồi thêm hoặc sửa khung áp dụng. Đơn cũ giữ nguyên giá đã lưu. Sân chưa khai lịch, khoảng trống giữa hai khung hoặc thời gian ngoài giờ mở cửa được xếp vào “Ngoài khung giờ sân cho thuê”. Một lượt phải nằm trọn trong các khung cho thuê, kể cả khi đi qua nửa đêm.
