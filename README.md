@@ -178,6 +178,9 @@ TO 'courtpulse_app'@'localhost';
 
 GRANT EXECUTE ON FUNCTION sports_court_booking.fn_now_vn
 TO 'courtpulse_app'@'localhost';
+
+GRANT INSERT (user_id, rating, comment), UPDATE (rating, comment)
+ON sports_court_booking.site_reviews TO 'courtpulse_app'@'localhost';
 ```
 
 Quyền ghi được giới hạn theo các cột mà API sử dụng. Backend gọi
@@ -202,6 +205,18 @@ ON sports_court_booking.FACILITIES TO 'courtpulse_app'@'localhost';
 GRANT INSERT (image_url), UPDATE (image_url)
 ON sports_court_booking.COURTS TO 'courtpulse_app'@'localhost';
 ```
+
+### Đánh giá CourtPulse
+
+Với database đã cài, chạy migration dưới đây bằng tài khoản quản trị MySQL từ thư mục gốc của repo, cấp quyền ghi cho backend rồi khởi động lại backend.
+
+```sql
+SOURCE backend/migrations/002_site_reviews.sql;
+GRANT INSERT (user_id, rating, comment), UPDATE (rating, comment)
+ON sports_court_booking.site_reviews TO 'courtpulse_app'@'localhost';
+```
+
+`GET /api/reviews` trả về các đánh giá gần đây. `POST /api/reviews` yêu cầu đăng nhập, nhận từ 1 đến 5 sao và một nhận xét tối đa 500 ký tự. Gửi lại sẽ cập nhật đánh giá của tài khoản.
 
 ### Hạn hủy và ảnh sân
 
