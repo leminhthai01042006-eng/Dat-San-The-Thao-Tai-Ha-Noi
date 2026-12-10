@@ -1,4 +1,9 @@
 const byId = (id) => document.getElementById(id);
+const panel = byId('panel');
+const body = byId('panel-body');
+const feedback = byId('feedback');
+const account = byId('account');
+
 const coverProgress = byId('cover-progress');
 const coverButtons = [...coverProgress.querySelectorAll('button')];
 const coverSlides = byId('hero').querySelectorAll('.cover-slide');
@@ -7,7 +12,7 @@ const coverCopy = byId('hero').querySelectorAll('.cover-copy > div');
 let coverIndex = 0;
 
 function syncCoverProgress() {
-  coverProgress.style.setProperty('--cover-timer-state', document.hidden ? 'paused' : 'running');
+  coverProgress.style.setProperty('--cover-timer-state', document.hidden || byId('landing').hidden ? 'paused' : 'running');
 }
 
 function showCover(index) {
@@ -35,10 +40,9 @@ if ('IntersectionObserver' in window) {
     '#hero .cover-inner',
     '#about .section-title', '.about-panel',
     '#why-us-title', '.why-us-intro', '.why-us-options details', '.why-us-visual',
-    '#booking-comparison-title', '.comparison-card', '.comparison-summary',
-    '#work-process .section-title', '.process-question', '.process-choices', '.process-panels',
-    '#finder', '#results', '#sports .section-title', '#sports .sport',
-    '#reviews .section-title', '.reviews-layout', '.footer-grid', '.footer-bottom',
+    '#booking-comparison-title', '.comparison-card',
+    '#work-process .section-title',
+    '#sports .section-title', '#sports .sport', '.footer-grid', '.footer-bottom',
   ].join(', '));
   const revealObserver = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -58,66 +62,81 @@ if ('IntersectionObserver' in window) {
   }
 }
 
-const processChoices = byId('process-choices').querySelectorAll('button');
+const processTabs = [...byId('process-choices').querySelectorAll('[role="tab"]')];
 const workProcess = byId('work-process');
-let courtCountsLoading = false;
 let occupancyLoading = false;
+let ownerAccountsVersion = 0;
+const ownerAccountLabels = {
+  Active:'owner-accounts-active',
+  Inactive:'owner-accounts-pending',
+  Locked:'owner-accounts-locked',
+};
 
-processChoices.forEach(choice => {
-  choice.addEventListener('click', () => {
-    const playerSelected = choice.getAttribute('aria-controls') === 'process-player';
-    workProcess.classList.add('has-active-role');
-    workProcess.classList.toggle('is-player-view', playerSelected);
-    workProcess.classList.toggle('is-owner-view', !playerSelected);
-    processChoices.forEach(option => {
-      const selected = option === choice;
-      option.setAttribute('aria-pressed', String(selected));
-      byId(option.getAttribute('aria-controls')).inert = !selected;
-    });
-    if (playerSelected) loadCourtCounts();
-    else loadCourtOccupancy();
-  });
-});
+function activateProcessTab(activeTab) {
+  if (activeTab.getAttribute('aria-selected') === 'true') return;
 
-const finder = byId('finder');
-const startFinder = byId('start-finder');
+  for (const tab of processTabs) {
+    const selected = tab === activeTab;
+    const panel = byId(tab.getAttribute('aria-controls'));
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    panel.hidden = !selected;
+    if (selected) sportdiMotion.enter(panel, {distance:5, duration:.18});
+    else sportdiMotion.cancel(panel);
+  }
 
-function openFinder(focusField) {
-  byId('finder-area').hidden = false;
-  startFinder.setAttribute('aria-expanded', 'true');
-  finder.scrollIntoView({block:'center'});
-  focusField.focus({preventScroll:true});
+  const adminSelected = activeTab.id === 'process-tab-admin';
+  workProcess.classList.toggle('is-admin-view', adminSelected);
+  workProcess.classList.toggle('is-owner-view', !adminSelected);
+  loadProcessSummary();
 }
 
-startFinder.addEventListener('click', () => openFinder(finder.elements.sport));
-byId('sports').querySelectorAll('[data-sport]').forEach(option => {
-  option.addEventListener('click', () => {
-    finder.elements.sport.value = option.dataset.sport;
-    openFinder(finder.elements.date);
+processTabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => activateProcessTab(tab));
+  tab.addEventListener('keydown', event => {
+    let nextIndex;
+    switch (event.key) {
+      case 'ArrowLeft': nextIndex = (index + processTabs.length - 1) % processTabs.length; break;
+      case 'ArrowRight': nextIndex = (index + 1) % processTabs.length; break;
+      case 'Home': nextIndex = 0; break;
+      case 'End': nextIndex = processTabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    const next = processTabs[nextIndex];
+    next.focus();
+    activateProcessTab(next);
   });
 });
 
-const panel = byId('panel');
-const body = byId('panel-body');
-const feedback = byId('feedback');
-const account = byId('account');
-const matches = byId('matches');
 const money = new Intl.NumberFormat('vi-VN', {style:'currency', currency:'VND'});
 let user = null;
-let searchVersion = 0;
 let panelVersion = 0;
 
-function vnDate(offsetDays = 0) {
-  return new Date(Date.now() + (7 + 24 * offsetDays) * 3600000).toISOString().slice(0,10);
-}
-finder.elements.date.min = vnDate();
-finder.elements.date.value = vnDate(1);
-
-async function api(path, data) {
-  const options = data === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)};
-  const response = await fetch('/api' + path, options);
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(json.error || 'Chưa thể kết nối dịch vụ. Vui lòng thử lại.');
+async function api(path, data, method = data === undefined ? 'GET' : 'POST') {
+  if (location.protocol === 'file:') {
+    throw new Error('Hãy mở Sportdi tại http://localhost:3000 sau khi khởi động Backend.');
+  }
+  const options = {method, cache:'no-store'};
+  if (data !== undefined) {
+    options.headers = {'Content-Type':'application/json'};
+    options.body = JSON.stringify(data);
+  }
+  let response;
+  try { response = await fetch('/api' + path, options); }
+  catch { throw new Error('Không kết nối được Backend Sportdi. Kiểm tra cửa sổ chạy npm.cmd start rồi thử lại.'); }
+  const json = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = json?.error ?? (response.status === 404
+      ? 'Không tìm thấy API Sportdi. Nếu đang dùng Live Server, hãy mở http://localhost:3000.'
+      : 'Backend chưa xử lý được yêu cầu. Vui lòng thử lại.');
+    throw Object.assign(new Error(message), {
+      status:response.status, code:json?.code,
+    });
+  }
+  if (json === null) {
+    throw new Error('Trang hiện tại không phục vụ API Sportdi. Hãy mở http://localhost:3000 từ Backend.');
+  }
   return json;
 }
 function el(tag, text, cls) {
@@ -125,44 +144,6 @@ function el(tag, text, cls) {
   if (text !== undefined) node.textContent = text;
   if (cls) node.className = cls;
   return node;
-}
-
-async function loadCourtCounts() {
-  if (courtCountsLoading) return;
-  courtCountsLoading = true;
-  const status = byId('court-chart-status');
-  const bars = byId('court-chart-bars');
-  status.textContent = 'Đang tải số liệu…';
-  bars.replaceChildren();
-  try {
-    const { total, sports } = await api('/facilities/court-counts');
-    const bySport = new Map(sports.map(({ sport_code, name, court_count }) => [
-      sport_code, { name, count: Number(court_count) },
-    ]));
-    for (const { value, textContent } of finder.elements.sport.options) {
-      if (!value) continue;
-      bySport.set(value, { name: textContent, count: bySport.get(value)?.count ?? 0 });
-    }
-    const rows = [...bySport.values()].sort((a, b) => b.count - a.count);
-    status.textContent = `Tổng cộng ${total} sân`;
-    const max = Math.max(1, ...rows.map(sport => sport.count));
-    for (const { name, count } of rows) {
-      const item = el('li');
-      const label = el('div', undefined, 'court-chart-label');
-      label.append(el('span', name), el('strong', String(count)));
-      const track = el('div', undefined, 'court-chart-track');
-      track.setAttribute('aria-hidden', 'true');
-      const fill = el('span');
-      fill.style.setProperty('--court-bar-width', `${100 * count / max}%`);
-      track.append(fill);
-      item.append(label, track);
-      bars.append(item);
-    }
-  } catch (error) {
-    status.textContent = error.message;
-  } finally {
-    courtCountsLoading = false;
-  }
 }
 
 async function loadCourtOccupancy() {
@@ -190,6 +171,68 @@ async function loadCourtOccupancy() {
     occupancyLoading = false;
   }
 }
+
+function ownerAccountsVisible() {
+  return !byId('landing').hidden && !byId('process-admin').hidden;
+}
+
+async function loadOwnerAccounts() {
+  const version = ++ownerAccountsVersion;
+  const status = byId('owner-accounts-status');
+  const content = byId('owner-accounts-content');
+  const scope = byId('owner-accounts-scope');
+  const retry = byId('owner-accounts-retry');
+  content.hidden = true;
+  scope.hidden = true;
+  retry.hidden = true;
+  if (user?.role !== 'ADMIN') {
+    for (const label of Object.values(ownerAccountLabels)) byId(label).textContent = '';
+    status.textContent = 'Đăng nhập bằng tài khoản quản trị viên để xem số liệu.';
+    return;
+  }
+  if (!ownerAccountsVisible()) return;
+
+  status.textContent = 'Đang tải số tài khoản chủ sân…';
+  try {
+    const accounts = await api('/admin/users');
+    if (version !== ownerAccountsVersion || !ownerAccountsVisible()) return;
+    const counts = {Active:0, Inactive:0, Locked:0};
+    for (const row of accounts) {
+      if (row.role === 'OWNER' && Object.hasOwn(counts, row.status)) counts[row.status]++;
+    }
+    const total = counts.Active + counts.Inactive + counts.Locked;
+    scope.hidden = accounts.length < 100;
+    if (!total) {
+      status.textContent = 'Chưa có tài khoản chủ sân trong danh sách này.';
+      return;
+    }
+    for (const [state, label] of Object.entries(ownerAccountLabels)) {
+      byId(label).textContent = counts[state].toLocaleString('vi-VN');
+    }
+    const donut = byId('owner-accounts-donut');
+    donut.style.setProperty('--owners-active-share', `${counts.Active * 100 / total}%`);
+    donut.style.setProperty('--owners-pending-end', `${(counts.Active + counts.Inactive) * 100 / total}%`);
+    status.textContent = total.toLocaleString('vi-VN') +
+      (scope.hidden ? ' tài khoản chủ sân' : ' tài khoản chủ sân trong danh sách');
+    content.hidden = false;
+  } catch (error) {
+    if (version !== ownerAccountsVersion || !ownerAccountsVisible()) return;
+    if (error.status === 401 || error.status === 403) {
+      status.textContent = 'Đăng nhập bằng tài khoản quản trị viên để xem số liệu.';
+      return;
+    }
+    status.textContent = error.message;
+    retry.hidden = false;
+  }
+}
+
+function loadProcessSummary() {
+  if (workProcess.classList.contains('is-admin-view')) loadOwnerAccounts();
+  else loadCourtOccupancy();
+}
+
+byId('owner-accounts-retry').onclick = loadOwnerAccounts;
+
 function button(text, action, cls = 'action') {
   const node = el('button', text, cls);
   node.type = 'button';
@@ -201,216 +244,50 @@ function openPanel(title) {
   byId('panel-title').textContent = title;
   body.replaceChildren();
   feedback.textContent = '';
-  if (!panel.open) panel.showModal();
+  if (panel.open) {
+    sportdiMotion.enter(body, {distance:5, duration:.16});
+  } else {
+    panel.showModal();
+    sportdiMotion.enter(panel, {distance:10});
+  }
 }
 byId('close').onclick = () => panel.close();
-panel.addEventListener('close', () => panelVersion++);
+panel.addEventListener('close', () => {
+  if (panel.open) return;
+  panelVersion++;
+  sportdiMotion.cancel(panel);
+  sportdiMotion.cancel(body);
+});
 function setUser(value) {
   user = value;
-  account.querySelector('span').textContent = user?.full_name || 'Đăng nhập';
+  account.querySelector('span').textContent = ['OWNER', 'ADMIN'].includes(user?.role) ? 'Vào khu quản lý' : 'Đăng nhập quản lý';
+  loadOwnerAccounts();
+  document.dispatchEvent(new Event('sportdi:session'));
 }
-function auth(then, register = false) {
-  openPanel(register ? 'Tạo tài khoản người chơi' : 'Đăng nhập');
+function authFields() {
   const form = el('form');
-  const fields = register ? [['Họ và tên','full_name','text','name'],['Số điện thoại','phone','tel','tel']] : [];
-  fields.push(['Email','email','email','email'],['Mật khẩu','password','password',register ? 'new-password':'current-password']);
-  for (const [title,name,type,autocomplete] of fields) {
-    const label = el('label',title);
+  for (const [title, name, type, autocomplete] of [
+    ['Email', 'email', 'email', 'username'],
+    ['Mật khẩu', 'password', 'password', 'current-password'],
+  ]) {
     const input = el('input');
-    Object.assign(input,{name,type,autocomplete,required:true});
-    label.append(input);
-    form.append(label);
+    Object.assign(input, {name, type, autocomplete, required:true});
+    labeledField(form, title, input);
   }
-  const submit = el('button',register ? 'Tạo tài khoản' : 'Đăng nhập','action');
-  form.append(submit);
-  body.append(form,button(register ? 'Đã có tài khoản? Đăng nhập' : 'Tạo tài khoản mới',()=>auth(then,!register),'text-btn'));
-  form.onsubmit = async event => {
-    event.preventDefault();
-    submit.disabled = true;
-    const values = Object.fromEntries(new FormData(form));
-    try {
-      if (register) await api('/auth/register',values);
-      setUser(await api('/auth/login',{email:values.email,password:values.password}));
-      if (then) then(); else panel.close();
-    } catch (error) { feedback.textContent = error.message; }
-    finally { submit.disabled = false; }
-  };
+  return form;
 }
-account.onclick = () => {
-  if (!user) return auth();
-  openPanel(user.full_name);
-  if (['ADMIN','OWNER'].includes(user.role)) body.append(button('Quản lý bảng giá', pricingPanel));
-  body.append(el('p',user.email),button('Đăng xuất',async () => {
-    try { await api('/auth/logout',{}); setUser(null); panel.close(); }
-    catch (e) { feedback.textContent = e.message; }
-  }));
+
+const initialSession = api('/auth/me').then(setUser).catch(()=>{});
+const bookingStates = {
+  Pending:'Chờ chủ sân duyệt', Confirmed:'Đã xác nhận', Cancelled:'Đã hủy',
+  Expired:'Hết hạn giữ chỗ', Completed:'Hoàn thành',
+  Fully_Paid:'Đơn đã xử lý', Deposit_Paid:'Đơn đã xử lý',
 };
-api('/auth/me').then(setUser).catch(()=>{});
-async function historyPanel() {
-  if (!user) return auth(historyPanel);
-  openPanel('Lịch của tôi');
-  const version = panelVersion;
-  feedback.textContent = 'Đang tải lịch…';
-  const states = {Pending:'Chờ xử lý',Cancelled:'Đã hủy',Expired:'Hết hạn',Fully_Paid:'Đã thanh toán',Deposit_Paid:'Đã đặt cọc',Completed:'Hoàn thành'};
-  try {
-    const bookings = await api('/bookings/me');
-    if (version !== panelVersion) return;
-    feedback.textContent = bookings.length ? '' : 'Bạn chưa có lịch đặt sân.';
-    for (const row of bookings) {
-      const card = el('article',undefined,'item');
-      const details = el('div');
-      details.append(el('strong',row.court_name),el('p',row.facility_name),el('p',row.start_time+' · '+(states[row.status] || row.status)));
-      card.append(details);
-      if (row.status === 'Pending') card.append(button('Hủy lịch',() => {
-        openPanel('Hủy lịch đặt sân?');
-        body.append(el('p',row.court_name+' · '+row.start_time),button('Giữ lịch',historyPanel,'text-btn'),button('Xác nhận hủy',async event=>{
-          const trigger = event.currentTarget; trigger.disabled = true;
-          try { await api('/bookings/'+row.booking_id+'/cancel',{}); await historyPanel(); }
-          catch (e) { feedback.textContent=e.message; trigger.disabled=false; }
-        }));
-      },'text-btn'));
-      body.append(card);
-    }
-  } catch(e) { if(version===panelVersion) feedback.textContent=e.message; }
+function bookingStatus(row) {
+  if (row.status === 'Cancelled' && row.approval_status === 'Rejected') return 'Chủ sân từ chối';
+  if (row.status === 'Pending' && row.approval_status === 'Confirmed') return 'Đã được chủ sân duyệt';
+  return bookingStates[row.status] || 'Chưa rõ trạng thái';
 }
-byId('history').onclick = historyPanel;
-async function reserve(court, slot) {
-  if (!user) return auth(()=>reserve(court,slot));
-  openPanel('Xác nhận đặt sân');
-  const version = panelVersion;
-  const selection = {court_id:Number(court.court_id), start_time:slot.start, end_time:slot.end};
-  feedback.textContent = 'Đang tính tiền sân…';
-  let amount;
-  try {
-    ({amount} = await api('/bookings/quote', selection));
-  } catch (error) {
-    if (version === panelVersion) feedback.textContent = error.message;
-    return;
-  }
-  if (version !== panelVersion) return;
-  feedback.textContent = '';
-  const submit = button('Đặt sân',async () => {
-    submit.disabled=true;
-    try {
-      const booking = await api('/bookings',{...selection, expected_rent:amount});
-      openPanel('Đã tạo đơn đặt sân');
-      body.append(el('p',court.court_name+' · '+slot.start),el('p','Mã đơn: '+booking.booking_code),button('Xem lịch của tôi',historyPanel));
-      finder.requestSubmit();
-    } catch(e) { feedback.textContent=e.message; submit.disabled=false; }
-  });
-  body.append(el('strong',court.court_name+' · '+court.facility_name),el('p',slot.start+' – '+slot.end.slice(11)),el('p','Tiền sân: '+money.format(amount)));
-  if(court.cancel_before_minutes!=null) body.append(el('p','Hạn hủy trước giờ chơi: '+court.cancel_before_minutes+' phút.'));
-  body.append(submit);
-}
-finder.onsubmit = async event => {
-  event.preventDefault();
-  const version = ++searchVersion;
-  const fields = finder.elements;
-  const start = fields.date.value+' '+fields.time.value;
-  const instant = Date.parse(start.replace(' ','T')+':00+07:00');
-  const minutes = Number(fields.minutes.value);
-  const end = new Date(instant+(minutes+420)*60000).toISOString().slice(0,16).replace('T',' ');
-  const slot = {start,end,minutes};
-  byId('results').hidden=false;
-  if(!panel.open) byId('results').scrollIntoView({block:'start'});
-  if (instant<=Date.now()) { matches.textContent='Hãy chọn giờ bắt đầu trong tương lai.'; return; }
-  matches.textContent='Đang tìm sân…';
-  const query = new URLSearchParams({start_time:start,end_time:end,show_outside:"1"});
-  if(fields.sport.value) query.set('sport_type',fields.sport.value);
-  try {
-    const rows = await api('/facilities/search?'+query);
-    if (version!==searchVersion) return;
-    matches.textContent=rows.length ? '' : 'Chưa có sân trống. Bạn có thể đổi môn hoặc khung giờ.';
-    const outside = el("section");
-    outside.append(el("h3","Ngoài khung giờ sân cho thuê"));
-    for(const court of rows) {
-      if (court.rental_amount == null) { outside.append(el("p",court.court_name+" · "+court.facility_name)); continue; }
-      const details=el('div');
-      details.append(el('strong',court.court_name+' · '+court.facility_name),el('p',court.address+' · '+court.district),el('p','Tiền thuê cho lượt này: '+money.format(court.rental_amount)));
-      const card=el('article',undefined,'item');
-      card.append(details,button('Chọn sân',()=>reserve(court,slot)));
-      matches.append(card);
-    }
-    if (outside.children.length > 1) matches.append(outside);
-  } catch(e) { if(version===searchVersion) matches.textContent=e.message; }
-};
-const sportMenu = byId('sport-menu');
-document.addEventListener('click', event => {
-  if (!sportMenu.contains(event.target)) sportMenu.open = false;
-});
-sportMenu.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && sportMenu.open) {
-    sportMenu.open = false;
-    sportMenu.querySelector('summary').focus();
-  }
-});
-for(const option of sportMenu.querySelectorAll('[data-sport]')) option.onclick=()=>{
-  sportMenu.open = false;
-  finder.elements.sport.value=option.dataset.sport;
-  if (finder.closest('[hidden]')) {
-    sportMenu.querySelector('summary').focus();
-    return;
-  }
-  finder.scrollIntoView({block:'center'});
-  finder.elements.date.focus({preventScroll:true});
-};
-
-const reviewForm = byId('review-form');
-const reviewSubmit = byId('review-submit');
-const reviewFeedback = byId('review-feedback');
-const reviewList = byId('review-list');
-const reviewListStatus = byId('review-list-status');
-
-async function loadReviews() {
-  reviewListStatus.textContent = 'Đang tải đánh giá…';
-  try {
-    const reviews = await api('/reviews');
-    reviewList.replaceChildren(...reviews.map(review => {
-      const entry = el('li', undefined, 'review-entry');
-      const header = el('div', undefined, 'review-entry-head');
-      const stars = el('span', '★'.repeat(review.rating) + '☆'.repeat(5 - review.rating), 'review-stars');
-      stars.setAttribute('role', 'img');
-      stars.setAttribute('aria-label', `${review.rating} trên 5 sao`);
-      header.append(el('strong', review.full_name), stars);
-      entry.append(header, el('p', review.comment));
-      return entry;
-    }));
-    reviewListStatus.textContent = reviews.length ? '' : 'Chưa có đánh giá nào.';
-  } catch (error) {
-    reviewListStatus.textContent = error.message;
-  }
-}
-
-reviewForm.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (!user) {
-    auth(() => {
-      panel.close();
-      reviewForm.requestSubmit();
-    });
-    return;
-  }
-
-  const values = new FormData(reviewForm);
-  reviewSubmit.disabled = true;
-  reviewFeedback.textContent = 'Đang gửi đánh giá…';
-  try {
-    const result = await api('/reviews', {
-      rating: Number(values.get('rating')),
-      comment: values.get('comment'),
-    });
-    reviewForm.reset();
-    reviewFeedback.textContent = result.message;
-    await loadReviews();
-  } catch (error) {
-    reviewFeedback.textContent = error.message;
-  } finally {
-    reviewSubmit.disabled = false;
-  }
-});
-
-loadReviews();
-
 const rentalDays = ['T2','T3','T4','T5','T6','T7','CN'];
 const pricePath = '/bookings/pricing';
 
@@ -430,12 +307,14 @@ function slotInputs(parent, row = {}) {
   box.append(el('legend','Khung giờ cho thuê'));
   const name = inputField(box,'Tên khung','text',row.rule_name ?? '');
   name.maxLength = 120;
+  const dayGroup = el('div', undefined, 'rental-days');
   const checks = rentalDays.map((day,index) => {
     const checkbox = el('input');
     checkbox.type = 'checkbox';
     checkbox.checked = Boolean((row.days_of_week_mask ?? 127) & (1 << index));
-    return labeledField(box,day,checkbox);
+    return labeledField(dayGroup,day,checkbox);
   });
+  box.append(dayGroup);
   const start = inputField(box,'Từ giờ','time',row.start_time?.slice(0,5) ?? '18:00');
   const end = inputField(box,'Đến giờ','time',row.end_time?.slice(0,5) ?? '23:00');
   const rate = inputField(box,'Đơn giá (đồng/giờ)','number',row.price_per_hour ?? '');
@@ -445,23 +324,39 @@ function slotInputs(parent, row = {}) {
     price_per_hour:Number(rate.value),days_of_week_mask:checks.reduce((m,c,i)=>m | (c.checked ? 1 << i : 0),0)})};
 }
 
-async function createCourtPanel() {
+async function createCourtPanel({selectedFacility, sportCode, onCreated} = {}) {
   openPanel('Thêm sân');
   const version = panelVersion;
   try {
     const [facilities,sports] = await Promise.all([api('/facilities/mine'),api('/facilities/sports')]);
     if (version !== panelVersion) return;
-    if (!facilities.length || !sports.length) {
+    const activeFacilities = facilities.filter(f => Number(f.is_active) === 1);
+    if (!activeFacilities.length || !sports.length) {
       feedback.textContent = 'Cần có cụm sân của bạn và môn thể thao trước khi thêm sân.';
       return;
     }
     const form = el('form');
     const facility = labeledField(form,'Cụm sân',el('select'));
-    facilities.forEach(f=>facility.add(new Option(f.facility_name,f.facility_id)));
+    activeFacilities.forEach(f=>facility.add(new Option(f.facility_name,f.facility_id)));
+    if (selectedFacility != null && activeFacilities.some(f => String(f.facility_id) === String(selectedFacility))) {
+      facility.value = String(selectedFacility);
+    }
     const sport = labeledField(form,'Môn thể thao',el('select'));
     sports.forEach(s=>sport.add(new Option(s.name,s.sport_code)));
+    if (sportCode) {
+      sport.value = sportCode;
+      if (!sport.value) {
+        sport.add(new Option('Chọn môn đang hoạt động', ''));
+        sport.value = '';
+        feedback.textContent = 'Môn đã chọn hiện chưa có trong danh mục hoạt động.';
+      }
+    }
+    sport.required = true;
     const name = inputField(form,'Tên sân','text','');
     name.maxLength = 120;
+    const image = inputField(form,'URL ảnh sân (không bắt buộc)','url','');
+    image.required = false;
+    image.maxLength = 500;
     const approval = labeledField(form,'Yêu cầu duyệt đơn',el('input'));
     approval.type = 'checkbox';
     const list = el('div');
@@ -486,8 +381,10 @@ async function createCourtPanel() {
       try {
         const result = await api('/facilities/'+facility.value+'/courts',{
           court_name:name.value,sport_type:sport.value,requires_approval:approval.checked,
+          image_url:image.value.trim() || null,
           rental_slots:Array.from(entries.values(), read=>read())});
-        if (version === panelVersion) await pricingPanel(String(result.court_id));
+        if (onCreated) onCreated(facility.value, version === panelVersion);
+        else if (version === panelVersion) await pricingPanel(String(result.court_id));
       } catch (err) {if (version === panelVersion) feedback.textContent = err.message;}
       finally {save.disabled = false;}
     };
@@ -500,7 +397,7 @@ async function pricingPanel(scope) {
   try {
     const {courts} = await api(pricePath);
     if (version !== panelVersion) return;
-    if (user.role === 'OWNER') body.append(button('Thêm sân',createCourtPanel));
+    if (user.role === 'OWNER') body.append(button('Thêm sân', () => createCourtPanel()));
     if (!courts.length) {body.append(el('p','Chưa có sân để cấu hình.')); return;}
     const choose = labeledField(body,'Chọn sân',el('select'));
     courts.forEach(c=>choose.add(new Option(c.facility_name+' · '+c.court_name,c.court_id)));

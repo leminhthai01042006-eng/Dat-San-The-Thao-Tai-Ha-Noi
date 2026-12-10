@@ -1,0 +1,663 @@
+(() => {
+  const workspace = byId('management');
+  const landing = byId('landing');
+  const heading = byId('management-heading');
+  const description = byId('management-description');
+  const notice = byId('management-notice');
+  const outlet = byId('management-view');
+  const landingCover = byId('hero');
+  const links = workspace.querySelectorAll('[data-management-role]');
+  const routes = {
+    facilities:'#quan-ly/cum-san',
+    bookings:'#quan-ly/don-dat',
+    customers:'#quan-ly/khach-hang',
+    accounts:'#quan-ly/tai-khoan',
+  };
+  const sportTiles = byId('sports').querySelectorAll('button[data-sport]');
+  const addCourtRoutes = new Map([...sportTiles].map(tile => [
+    routes.facilities + '/them-san/' + tile.dataset.sport.toLowerCase(), tile.dataset.sport,
+  ]));
+  const courtStates = {Available:'Đang nhận đặt', Maintenance:'Đang bảo trì', Inactive:'Tạm ngừng'};
+  const accountStates = {Active:'Đang hoạt động', Locked:'Đã khóa', Inactive:'Chưa kích hoạt'};
+  const roleNames = {OWNER:'Chủ sân', ADMIN:'Quản trị viên', USER:'Người chơi'};
+  const bookingFilters = {Pending:'Đơn chờ xử lý', Confirmed:'Đã xác nhận', Cancelled:'Đã hủy hoặc từ chối', Expired:'Hết hạn', Completed:'Hoàn thành'};
+  const dateFormat = new Intl.DateTimeFormat('vi-VN', {
+    timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short', timeStyle:'short',
+  });
+  let ready = false;
+  let version = 0;
+  let facilityId = '';
+  let filters = {status:'', facility_id:'', date:''};
+  let customerSearch = '';
+  let customerFacilityId = '';
+  let displayedScreen = '';
+
+  function showNotice(message, isError = false) {
+    notice.hidden = !message;
+    notice.className = isError ? 'management-notice is-error' : 'management-notice';
+    notice.textContent = message;
+  }
+
+  function managementButton(text, action, style = 'secondary') {
+    return button(text, action, 'management-button is-' + style);
+  }
+
+  function group(...children) {
+    const node = el('div', undefined, 'management-actions');
+    node.append(...children);
+    return node;
+  }
+
+  function badge(text, tone) {
+    return el('span', text, 'management-badge is-' + tone);
+  }
+
+  function bookingBadge(row) {
+    const tone = row.status === 'Confirmed' ? 'positive' : row.status === 'Pending' ? 'attention' : 'neutral';
+    return badge(bookingStatus(row), tone);
+  }
+
+  function state(text) {
+    return el('p', text, 'management-state');
+  }
+
+  function dateTime(value) {
+    if (!value) return '';
+    const date = new Date(value.replace(' ', 'T') + '+07:00');
+    return Number.isNaN(date.getTime()) ? value : dateFormat.format(date);
+  }
+
+  function select(options, selected) {
+    const field = el('select');
+    for (const [value, label] of options) field.add(new Option(label, value));
+    field.value = selected;
+    return field;
+  }
+
+  function handleError(error, current) {
+    if (current !== version) return;
+    if (error.status === 401) {
+      if (panel.open) panel.close();
+      setUser(null);
+      showNotice('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', true);
+      return;
+    }
+    showNotice(error.message, true);
+  }
+
+  async function act(event, path, data, method, success, refreshOnConflict = false) {
+    const trigger = event.currentTarget;
+    const current = version;
+    const buttons = [...trigger.parentElement.querySelectorAll('button')].filter(item => !item.disabled);
+    buttons.forEach(item => { item.disabled = true; });
+    showNotice('');
+    try {
+      await api(path, data, method);
+      if (current === version) render(false, success);
+    } catch (error) {
+      if (current === version && refreshOnConflict && error.status === 409) {
+        render(false, error.message, true);
+      } else {
+        handleError(error, current);
+      }
+    } finally {
+      buttons.forEach(item => { item.disabled = false; });
+    }
+  }
+
+  function saveForm(title, build, path, method, success, onSaved) {
+    openPanel(title);
+    const current = version;
+    const dialogVersion = panelVersion;
+    const form = el('form');
+    const read = build(form);
+    const submit = el('button', 'Lưu thay đổi', 'action');
+    form.append(submit, button('Hủy', () => panel.close(), 'text-btn'));
+    body.append(form);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      feedback.textContent = '';
+      try {
+        const result = await api(path, read(), method);
+        if (dialogVersion === panelVersion) panel.close();
+        if (current === version) {
+          onSaved?.(result);
+          render(false, success);
+        }
+      } catch (error) {
+        if (error.status === 401) handleError(error, current);
+        else if (dialogVersion === panelVersion) feedback.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    };
+  }
+
+  function textField(form, title, value, maxLength, type = 'text', required = true) {
+    const field = inputField(form, title, type, value ?? '');
+    Object.assign(field, {maxLength, required});
+    return field;
+  }
+
+  function editFacility(facility) {
+    const isEdit = Boolean(facility);
+    const row = facility ?? {};
+    saveForm(isEdit ? 'Sửa cụm sân' : 'Thêm cụm sân', form => {
+      const name = textField(form, 'Tên cụm sân', row.facility_name, 150);
+      const address = textField(form, 'Địa chỉ', row.address, 255);
+      const district = textField(form, 'Phường / khu vực', row.district, 100);
+      const city = textField(form, 'Tỉnh / thành phố', row.city ?? 'Hà Nội', 100);
+      const hotline = textField(form, 'Điện thoại liên hệ', row.hotline, 16, 'tel');
+      hotline.pattern = '\\+?[0-9]{8,15}';
+      const image = textField(form, 'URL ảnh cụm sân (không bắt buộc)', row.image_url, 500, 'url', false);
+      const cancel = inputField(form, 'Hạn hủy trước giờ chơi (phút)', 'number', row.cancel_before_minutes ?? '');
+      Object.assign(cancel, {min:'0', max:'10080', step:'1', required:false});
+      let open;
+      let close;
+      if (isEdit) {
+        open = inputField(form, 'Giờ mở cửa', 'time', row.open_time.slice(0, 5));
+        close = inputField(form, 'Giờ đóng cửa', 'time', row.close_time.slice(0, 5));
+      }
+      return () => ({
+        facility_name:name.value.trim(), address:address.value.trim(),
+        district:district.value.trim(), city:city.value.trim(), hotline:hotline.value.trim(),
+        image_url:image.value.trim() || null,
+        ...(cancel.value !== '' && {cancel_before_minutes:Number(cancel.value)}),
+        ...(isEdit && {open_time:open.value, close_time:close.value}),
+      });
+    }, isEdit ? '/facilities/' + row.facility_id : '/facilities', isEdit ? 'PUT' : 'POST',
+    isEdit ? 'Đã cập nhật cụm sân.' : 'Đã thêm cụm sân.', result => {
+      if (!isEdit) facilityId = String(result.facility_id);
+    });
+  }
+
+  function editCourt(path, court) {
+    saveForm('Sửa thông tin sân', form => {
+      const name = textField(form, 'Tên sân', court.court_name, 120);
+      const price = inputField(form, 'Giá niêm yết (đồng/giờ)', 'number', court.price_per_hour);
+      Object.assign(price, {min:'0', max:'9999999999', step:'1'});
+      const image = textField(form, 'URL ảnh sân (không bắt buộc)', court.image_url, 500, 'url', false);
+      const approval = labeledField(form, 'Yêu cầu duyệt đơn', el('input'));
+      Object.assign(approval, {type:'checkbox', checked:Boolean(Number(court.requires_approval))});
+      return () => ({
+        court_name:name.value.trim(), price_per_hour:Number(price.value),
+        image_url:image.value.trim() || null, requires_approval:approval.checked,
+      });
+    }, path, 'PUT', 'Đã cập nhật thông tin sân.');
+  }
+
+  async function facilitiesView(current, requestedSport) {
+    const [facilities, sports] = await Promise.all([api('/facilities/mine'), api('/facilities/sports')]);
+    if (current !== version) return;
+    const toolbar = group(managementButton('Thêm cụm sân', () => editFacility(), 'primary'));
+    toolbar.classList.add('management-toolbar');
+    if (!facilities.length) {
+      outlet.replaceChildren(toolbar, state(requestedSport ?
+        'Hãy thêm cụm sân trước. Sportdi sẽ giữ môn đã chọn để bạn tiếp tục thêm sân.' :
+        'Bạn chưa có cụm sân. Thêm cụm sân để bắt đầu quản lý.'));
+      return;
+    }
+    const selected = facilities.find(row => String(row.facility_id) === facilityId);
+    const facility = requestedSport && Number(selected?.is_active) !== 1 ?
+      facilities.find(row => Number(row.is_active) === 1) || selected || facilities[0] :
+      selected || facilities[0];
+    facilityId = String(facility.facility_id);
+    const picker = select(facilities.map(row => [row.facility_id, row.facility_name]), facilityId);
+    labeledField(toolbar, 'Cụm sân', picker);
+    picker.onchange = () => { facilityId = picker.value; render(); };
+    const summary = el('article', undefined, 'management-facility');
+    const title = el('h2', facility.facility_name);
+    const details = el('div');
+    details.append(title, el('p', [facility.address, facility.district, facility.city].filter(Boolean).join(', ')),
+      el('p', [facility.hotline, facility.open_time.slice(0, 5) + '–' + facility.close_time.slice(0, 5),
+        Number(facility.is_overnight) ? 'Đóng cửa ngày hôm sau' : '',
+        'Hủy trước ' + facility.cancel_before_minutes + ' phút'].filter(Boolean).join(' · ')));
+    const active = Number(facility.is_active) === 1;
+    summary.append(details, group(
+      badge(active ? 'Đang hoạt động' : 'Tạm ngừng', active ? 'positive' : 'neutral'),
+      managementButton('Sửa cụm sân', () => editFacility(facility)),
+    ));
+    outlet.replaceChildren(toolbar, summary);
+    if (!active) {
+      outlet.append(state(requestedSport ? 'Hãy tạo một cụm sân hoạt động để thêm sân theo môn đã chọn.' :
+        'API hiện tại chỉ trả danh sách sân con của cụm đang hoạt động.'));
+      return;
+    }
+    const path = '/facilities/' + facilityId + '/courts';
+    const courts = await api(path);
+    if (current !== version) return;
+    const sportNames = new Map(sports.map(row => [row.sport_code, row.name]));
+    function openCourt(sportCode) {
+      createCourtPanel({
+        selectedFacility:facilityId,
+        sportCode,
+        onCreated(createdIn, dialogStillOpen) {
+          if (dialogStillOpen) panel.close();
+          if (current !== version) return;
+          facilityId = String(createdIn);
+          render(false, 'Đã thêm sân và khung giờ cho thuê.');
+        },
+      });
+    }
+    const actions = group(managementButton('Thêm sân', () => openCourt(), 'primary'));
+    outlet.append(sectionHeading('Sân trong cụm', actions));
+    if (!courts.length) {
+      outlet.append(state('Cụm sân này chưa có sân con.'));
+    }
+    const list = el('div', undefined, 'management-list management-courts');
+    for (const court of courts) {
+      const courtPath = path + '/' + court.court_id;
+      const card = el('article', undefined, 'management-card');
+      card.append(badge(courtStates[court.status] || 'Chưa rõ trạng thái',
+        court.status === 'Available' ? 'positive' : 'neutral'),
+      el('h3', court.court_name),
+      el('p', sportNames.get(court.sport_type) || court.sport_type),
+      el('p', 'Giá niêm yết ' + money.format(court.price_per_hour) + '/giờ'),
+      el('p', Number(court.requires_approval) ? 'Chủ sân duyệt đơn' : 'Xác nhận tự động'));
+      const editActions = group(
+        managementButton('Sửa sân', () => editCourt(courtPath, court)),
+        managementButton('Khung giờ và giá', () => pricingPanel(String(court.court_id))),
+      );
+      const statusForm = el('form', undefined, 'management-actions');
+      const status = select(Object.entries(courtStates), court.status);
+      const save = managementButton('Đổi trạng thái', event => act(event, courtPath + '/status',
+        {status:status.value}, 'PATCH', 'Đã cập nhật trạng thái sân.'));
+      save.disabled = true;
+      status.onchange = () => { save.disabled = status.value === court.status; };
+      labeledField(statusForm, 'Trạng thái mới', status);
+      statusForm.append(save);
+      statusForm.onsubmit = event => { event.preventDefault(); if (!save.disabled) save.click(); };
+      card.append(editActions, statusForm);
+      list.append(card);
+    }
+    outlet.append(list);
+    if (requestedSport) {
+      history.replaceState(null, '', routes.facilities);
+      openCourt(requestedSport);
+    }
+  }
+
+  function sectionHeading(title, actions) {
+    const section = el('div', undefined, 'management-section-heading');
+    section.append(el('h2', title), actions);
+    return section;
+  }
+
+  function ownerBookings(options) {
+    const query = new URLSearchParams({limit:'100'});
+    for (const [key, value] of Object.entries(options)) if (value) query.set(key, value);
+    return api('/bookings/owner?' + query).catch(error => {
+      if (error.status === 404) {
+        throw new Error('Backend đang chạy chưa có API danh sách đơn chủ sân. Hãy chạy cùng bản Core Booking đã được bàn giao.');
+      }
+      throw error;
+    });
+  }
+
+  async function bookingsView(current) {
+    const [facilities, bookings, pending] = await Promise.all([
+      api('/facilities/mine'), ownerBookings(filters), api('/bookings/pending-approval'),
+    ]);
+    if (current !== version) return;
+    const form = el('form', undefined, 'management-actions management-toolbar management-filters');
+    const facility = select([['', 'Tất cả cụm sân'], ...facilities.map(row => [row.facility_id, row.facility_name])],
+      filters.facility_id);
+    const status = select([['', 'Tất cả trạng thái'], ...Object.entries(bookingFilters)], filters.status);
+    labeledField(form, 'Cụm sân', facility);
+    const date = inputField(form, 'Ngày chơi', 'date', filters.date);
+    date.required = false;
+    labeledField(form, 'Trạng thái', status);
+    const submit = el('button', 'Áp dụng bộ lọc', 'management-button is-primary');
+    const refresh = managementButton('Làm mới', () => render());
+    form.append(submit, refresh);
+    form.onsubmit = event => {
+      event.preventDefault();
+      filters = {status:status.value, facility_id:facility.value, date:date.value};
+      render();
+    };
+    outlet.replaceChildren(form);
+    if (!bookings.length) {
+      outlet.append(state('Không có đơn đặt sân phù hợp.'));
+      return;
+    }
+    outlet.append(el('p', bookings.length === 100 ? 'Đang hiển thị tối đa 100 đơn. Dùng bộ lọc để thu hẹp kết quả.' :
+      bookings.length + ' đơn đặt sân', 'management-count'));
+    const actionable = new Set(pending.map(row => String(row.booking_id)));
+    const list = el('div', undefined, 'management-list');
+    for (const row of bookings) {
+      const card = el('article', undefined, 'management-card management-booking');
+      const venue = el('div');
+      venue.append(el('h3', row.court_name), el('p', row.facility_name),
+        el('p', 'Mã đơn ' + row.booking_code, 'management-code'));
+      const schedule = el('div');
+      schedule.append(el('strong', 'Giờ chơi'), el('p', dateTime(row.start_time) + ' – ' + dateTime(row.end_time)),
+        el('p', row.customer_name + (row.customer_phone ? ' · ' + row.customer_phone : '')));
+      const statusBlock = el('div');
+      statusBlock.append(bookingBadge(row),
+        el('p', 'Giá thuê dự kiến ' + money.format(row.court_rental_amount ?? row.total_amount)));
+      if (actionable.has(String(row.booking_id))) {
+        if (row.hold_expires_at) statusBlock.append(el('p', 'Duyệt trước ' + dateTime(row.hold_expires_at)));
+        const path = '/bookings/' + row.booking_id + '/decision';
+        statusBlock.append(group(
+          managementButton('Duyệt đơn', event => act(event, path, {decision:'Confirmed'}, 'POST', 'Đã duyệt đơn.', true), 'primary'),
+          managementButton('Từ chối', event => {
+            if (window.confirm('Từ chối đơn đặt sân này?')) {
+              act(event, path, {decision:'Rejected'}, 'POST', 'Đã từ chối đơn.', true);
+            }
+          }, 'danger'),
+        ));
+      }
+      card.append(venue, schedule, statusBlock);
+      list.append(card);
+    }
+    outlet.append(list);
+  }
+
+  function normalName(value) {
+    return value.normalize('NFC').toLocaleLowerCase('vi').trim().replace(/\s+/g, ' ');
+  }
+
+  function searchableName(value) {
+    return normalName(value).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+  }
+
+  function phoneDigits(value) {
+    const digits = value.replace(/\D/g, '');
+    return digits.startsWith('84') && digits.length > 2 ? '0' + digits.slice(2) : digits;
+  }
+
+  function groupCustomers(bookings) {
+    const customers = new Map();
+    // The API supplies contact details, without a unique customer identifier.
+    // Keep bookings without a phone separate, even if the names match.
+    for (const row of bookings) {
+      const name = row.customer_name?.trim() || 'Khách chưa có tên';
+      const phone = row.customer_phone?.trim() || '';
+      const digits = phoneDigits(phone);
+      const key = digits ? JSON.stringify([normalName(name), digits]) : String(row.booking_id);
+      if (!customers.has(key)) customers.set(key, {name, phone, digits, bookings:[]});
+      customers.get(key).bookings.push(row);
+    }
+    return [...customers.values()];
+  }
+
+  function showCustomerHistory(customer, scope) {
+    openPanel('Lịch đặt · ' + customer.name);
+    const historyList = el('div', undefined, 'customer-history');
+    const contact = el('div', undefined, 'customer-history-contact');
+    contact.append(el('strong', customer.phone || 'Chưa có số điện thoại'),
+      el('p', customer.bookings.length + ' đơn trong danh sách đang xem · ' + scope));
+    const entries = el('ol', undefined, 'customer-history-list');
+    for (const row of customer.bookings) {
+      const entry = el('li', undefined, 'customer-history-entry');
+      const header = el('div', undefined, 'customer-history-header');
+      header.append(el('h3', row.court_name), bookingBadge(row));
+      entry.append(header, el('p', row.facility_name),
+        el('p', dateTime(row.start_time) + ' – ' + dateTime(row.end_time)),
+        el('p', 'Mã đơn ' + row.booking_code, 'management-code'));
+      const amount = row.court_rental_amount ?? row.total_amount;
+      if (amount != null) entry.append(el('p', 'Giá thuê dự kiến ' + money.format(amount)));
+      entries.append(entry);
+    }
+    historyList.append(contact, entries);
+    body.append(historyList);
+  }
+
+  async function customersView(current) {
+    const [facilities, bookings] = await Promise.all([
+      api('/facilities/mine'), ownerBookings({facility_id:customerFacilityId}),
+    ]);
+    if (current !== version) return;
+    const customers = groupCustomers(bookings);
+    const toolbar = el('div', undefined, 'management-toolbar customer-toolbar');
+    const search = el('input');
+    Object.assign(search, {type:'search', value:customerSearch, placeholder:'Nhập tên hoặc số điện thoại'});
+    labeledField(toolbar, 'Tìm khách hàng', search);
+    const facility = select([['', 'Tất cả cụm sân'],
+      ...facilities.map(row => [row.facility_id, row.facility_name])], customerFacilityId);
+    labeledField(toolbar, 'Cụm sân', facility);
+    toolbar.append(managementButton('Làm mới', () => render()));
+    facility.onchange = () => {
+      customerFacilityId = facility.value;
+      render();
+    };
+    const scope = facility.selectedOptions[0]?.textContent || 'Tất cả cụm sân';
+    const scopeNote = el('p', 'Dữ liệu từ tối đa 100 đơn được tạo gần nhất trong phạm vi đã chọn.', 'customer-scope');
+    const resultCount = el('p', undefined, 'customer-result-count');
+    resultCount.setAttribute('role', 'status');
+    const results = el('div', undefined, 'customer-results');
+    outlet.replaceChildren(toolbar, scopeNote, resultCount, results);
+
+    function showResults() {
+      const query = search.value.trim();
+      const name = searchableName(query);
+      const digits = /^[+\d.()\s-]+$/.test(query) ? phoneDigits(query) : '';
+      const matches = customers.filter(customer => !query ||
+        (name && searchableName(customer.name).includes(name)) || (digits && customer.digits.includes(digits)));
+      resultCount.textContent = matches.length + ' khách hàng' +
+        (query ? ' phù hợp' : ' · ' + bookings.length + ' đơn đã tải');
+      if (!matches.length) {
+        results.replaceChildren(state(query ? 'Không tìm thấy khách phù hợp. Thử tên hoặc số điện thoại khác.' :
+          'Chưa có đơn đặt sân trong phạm vi này.'));
+        return;
+      }
+      const list = el('ul', undefined, 'customer-list');
+      const tableHeader = el('div', undefined, 'customer-row customer-list-header');
+      tableHeader.setAttribute('aria-hidden', 'true');
+      tableHeader.append(el('span', 'Khách hàng'), el('span', 'Đặt gần nhất'), el('span', 'Số đơn'), el('span', 'Lịch đặt'));
+      for (const customer of matches) {
+        const item = el('li', undefined, 'customer-row');
+        const contact = el('div', undefined, 'customer-contact');
+        const identity = el('div');
+        const initials = customer.name.split(/\s+/).filter(Boolean).slice(-2).map(part => Array.from(part)[0]).join('').toLocaleUpperCase('vi');
+        const avatar = el('span', initials, 'customer-avatar');
+        avatar.setAttribute('aria-hidden', 'true');
+        identity.append(el('strong', customer.name), el('p', customer.phone || 'Chưa có số điện thoại'));
+        contact.append(avatar, identity);
+        const last = el('div', undefined, 'customer-last-booking');
+        last.append(el('span', 'Đặt gần nhất', 'customer-mobile-label'),
+          el('span', dateTime(customer.bookings[0].created_at) || 'Chưa có thời điểm'));
+        const count = el('span', customer.bookings.length + ' đơn', 'customer-booking-count');
+        const open = managementButton('Xem lịch đặt', () => showCustomerHistory(customer, scope));
+        open.setAttribute('aria-label', 'Xem lịch đặt của ' + customer.name + (customer.phone ? ', ' + customer.phone : ''));
+        item.append(contact, last, count, open);
+        list.append(item);
+      }
+      results.replaceChildren(tableHeader, list);
+    }
+    search.oninput = () => {
+      customerSearch = search.value;
+      showResults();
+    };
+    showResults();
+  }
+
+  async function accountsView(current) {
+    const accounts = await api('/admin/users');
+    if (current !== version) return;
+    const owners = accounts.filter(row => row.role === 'OWNER' && row.status === 'Inactive');
+    const toolbar = sectionHeading('Chủ sân chờ duyệt', group(
+      managementButton('Quản lý bảng giá', () => pricingPanel()),
+      managementButton('Làm mới', () => render()),
+    ));
+    outlet.replaceChildren(toolbar);
+    if (!owners.length) outlet.append(state('Không có chủ sân chờ duyệt trong danh sách hiện tại.'));
+    const pending = el('div', undefined, 'management-list');
+    const all = el('div', undefined, 'management-list');
+    for (const row of accounts) {
+      const awaiting = row.role === 'OWNER' && row.status === 'Inactive';
+      const card = el('article', undefined, 'management-card management-account');
+      const info = el('div');
+      info.append(el('h3', row.full_name), el('p', [row.email, row.phone].filter(Boolean).join(' · ')));
+      const labels = group(badge(roleNames[row.role] || row.role, 'neutral'),
+        badge(awaiting ? 'Chờ duyệt' : accountStates[row.status] || 'Chưa rõ trạng thái',
+          awaiting ? 'attention' : row.status === 'Active' ? 'positive' : 'neutral'));
+      const actions = group();
+      if (awaiting) {
+        actions.append(managementButton('Duyệt chủ sân', event => act(event, '/admin/owners/' + row.user_id + '/approve',
+          {}, 'PATCH', 'Đã duyệt chủ sân.'), 'primary'));
+      } else if (row.role !== 'ADMIN' && ['Active','Locked'].includes(row.status)) {
+        const locking = row.status === 'Active';
+        actions.append(managementButton(locking ? 'Khóa tài khoản' : 'Mở khóa', event => {
+          if (!locking || window.confirm('Khóa tài khoản ' + row.full_name + '?')) {
+            act(event, '/admin/users/' + row.user_id + '/status', {status:locking ? 'Locked' : 'Active'},
+              'PATCH', locking ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
+          }
+        }, locking ? 'danger' : 'secondary'));
+      }
+      card.append(info, labels, actions);
+      (awaiting ? pending : all).append(card);
+    }
+    if (owners.length) outlet.append(pending);
+    outlet.append(el('h2', 'Tài khoản khác', 'management-subheading'),
+      all.childElementCount ? all : state('Chưa có tài khoản khác.'));
+    if (accounts.length === 100) outlet.append(el('p', 'API trả tối đa 100 tài khoản mới nhất.', 'management-count'));
+  }
+
+  function managementSignIn(current) {
+    const form = authFields();
+    form.className = 'management-guest-form';
+    const submit = el('button', 'Đăng nhập', 'management-button is-primary');
+    submit.type = 'submit';
+    form.append(submit);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      showNotice('');
+      try {
+        const values = Object.fromEntries(new FormData(form));
+        setUser(await api('/auth/login', values));
+      } catch (error) {
+        if (current === version) showNotice(error.message, true);
+      } finally {
+        submit.disabled = false;
+      }
+    };
+    return form;
+  }
+
+  async function signOut(event, current) {
+    const trigger = event.currentTarget;
+    trigger.disabled = true;
+    try {
+      await api('/auth/logout', {});
+      facilityId = '';
+      filters = {status:'', facility_id:'', date:''};
+      setUser(null);
+    } catch (error) {
+      handleError(error, current);
+    } finally {
+      trigger.disabled = false;
+    }
+  }
+
+  function animateScreen(screen, content) {
+    if (screen === displayedScreen) return;
+    displayedScreen = screen;
+    sportdiMotion.enter(content);
+  }
+
+  function render(focusHeading = false, message = '', isError = false) {
+    const current = ++version;
+    const hash = ['#dat-san', '#finder-area'].includes(location.hash) ? '#hero' : location.hash;
+    if (hash !== location.hash) history.replaceState(null, '', hash);
+    const show = hash === '#quan-ly' || hash.startsWith('#quan-ly/');
+    const wasManaging = !workspace.hidden;
+    if (panel.open && (focusHeading || body.querySelector('.customer-history'))) panel.close();
+    if (user?.role !== 'OWNER') {
+      customerSearch = '';
+      customerFacilityId = '';
+    }
+    workspace.hidden = !show;
+    landing.hidden = show;
+    syncCoverProgress();
+    if (!show) {
+      sportdiMotion.cancel(outlet);
+      outlet.replaceChildren();
+      byId('management-account').replaceChildren();
+      if (wasManaging) {
+        const target = byId(hash.slice(1)) || landingCover;
+        if (target === landingCover) target.focus({preventScroll:true});
+        target.scrollIntoView({block:'start'});
+        loadProcessSummary();
+      }
+      if (wasManaging) animateScreen('landing', landingCover);
+      else displayedScreen = 'landing';
+      return;
+    }
+    sportdiMotion.cancel(landingCover);
+    sportdiMotion.cancel(outlet);
+    showNotice(message, isError);
+    const role = user?.role;
+    const authorized = role === 'OWNER' || role === 'ADMIN';
+    workspace.classList.toggle('is-guest', !authorized);
+    const accountArea = byId('management-account');
+    accountArea.replaceChildren();
+    byId('management-role').textContent = roleNames[role] || 'Khu vực quản lý';
+    for (const link of links) {
+      link.hidden = link.dataset.managementRole !== role;
+      link.removeAttribute('aria-current');
+    }
+    if (authorized) {
+      accountArea.append(el('strong', user.full_name),
+        managementButton('Đăng xuất', event => signOut(event, current)));
+    }
+    if (!authorized) {
+      heading.textContent = 'Đăng nhập quản lý';
+      description.textContent = 'Dành cho chủ sân và quản trị viên Sportdi.';
+      if (!ready) outlet.replaceChildren(state('Đang kiểm tra phiên đăng nhập…'));
+      else if (user) outlet.replaceChildren(
+        state('Web dành cho chủ sân và quản trị viên. Hãy dùng App Sportdi để đặt sân và xem lịch của bạn.'),
+        managementButton('Đăng xuất', event => signOut(event, current)),
+      );
+      else outlet.replaceChildren(managementSignIn(current));
+      const homeLink = el('a', 'Về trang chủ', 'guest-booking-link');
+      homeLink.href = '#hero';
+      outlet.append(homeLink);
+      if (focusHeading) heading.focus();
+      if (ready) animateScreen(user ? 'management-unavailable' : 'management-login', outlet);
+      return;
+    }
+    const selectedSport = addCourtRoutes.get(hash);
+    const requestedSport = role === 'OWNER' ? selectedSport : undefined;
+    const ownerRoutes = [routes.facilities, routes.bookings, routes.customers];
+    const route = role === 'ADMIN' ? routes.accounts :
+      requestedSport ? routes.facilities : ownerRoutes.includes(hash) ? hash : routes.bookings;
+    if (!requestedSport && hash !== route) history.replaceState(null, '', route);
+    if (selectedSport && role !== 'OWNER') showNotice('Chỉ tài khoản chủ sân được thêm sân.', true);
+    for (const link of links) {
+      if (link.getAttribute('href') === route) link.setAttribute('aria-current', 'page');
+    }
+    const [title, summary, view] = managementViews[route];
+    heading.textContent = title;
+    description.textContent = summary;
+    outlet.replaceChildren(state('Đang tải dữ liệu…'));
+    if (focusHeading) heading.focus();
+    view(current, requestedSport).then(() => {
+      if (current === version) animateScreen(route, outlet);
+    }).catch(error => {
+      if (current !== version) return;
+      if (error.status === 401) { handleError(error, current); return; }
+      outlet.replaceChildren(state(error.message), managementButton('Thử lại', () => render()));
+    });
+  }
+
+  const managementViews = {
+    [routes.facilities]:['Cụm sân của tôi', 'Quản lý cụm sân, khung giờ cho thuê và trạng thái từng sân.', facilitiesView],
+    [routes.bookings]:['Đơn đặt sân', 'Theo dõi lịch đặt, duyệt hoặc từ chối yêu cầu của người chơi.', bookingsView],
+    [routes.customers]:['Khách hàng', 'Tìm người đã đặt sân và xem lịch đặt tại các cụm sân của bạn.', customersView],
+    [routes.accounts]:['Quản lý tài khoản', 'Kiểm duyệt chủ sân và quản lý quyền truy cập tài khoản.', accountsView],
+  };
+
+  byId('manage-courts').onclick = () => { location.hash = routes.facilities; };
+  for (const [hash, sportCode] of addCourtRoutes) {
+    const tile = [...sportTiles].find(item => item.dataset.sport === sportCode);
+    tile.onclick = () => { location.hash = hash; };
+  }
+  window.addEventListener('hashchange', () => render(true));
+  document.addEventListener('sportdi:session', () => { if (ready) render(); });
+  render();
+  if (!landing.hidden) loadProcessSummary();
+  initialSession.finally(() => { ready = true; render(); });
+})();
