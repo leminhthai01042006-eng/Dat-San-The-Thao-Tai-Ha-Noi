@@ -6,11 +6,13 @@
   const notice = byId('management-notice');
   const outlet = byId('management-view');
   const landingCover = byId('hero');
+  const backToLogin = byId('management-back-to-login');
   const links = workspace.querySelectorAll('[data-management-role]');
   const routes = {
     facilities:'#quan-ly/cum-san',
     bookings:'#quan-ly/don-dat',
     customers:'#quan-ly/khach-hang',
+    overview:'#quan-ly/tong-quan',
     accounts:'#quan-ly/tai-khoan',
   };
   const sportTiles = byId('sports').querySelectorAll('button[data-sport]');
@@ -24,6 +26,9 @@
   const dateFormat = new Intl.DateTimeFormat('vi-VN', {
     timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short', timeStyle:'short',
   });
+  const countFormat = new Intl.NumberFormat('vi-VN');
+  const priceSports = new Map([['BADMINTON', 'Cầu lông'], ['TABLE_TENNIS', 'Bóng bàn'],
+    ['PICKLEBALL', 'Pickleball'], ['TENNIS', 'Tennis']]);
   let ready = false;
   let version = 0;
   let facilityId = '';
@@ -31,6 +36,8 @@
   let customerSearch = '';
   let customerFacilityId = '';
   let displayedScreen = '';
+  let overviewObserver;
+  let priceObserver;
 
   function showNotice(message, isError = false) {
     notice.hidden = !message;
@@ -473,6 +480,238 @@
     showResults();
   }
 
+  function statNumber(tag, value, label, className) {
+    const number = el(tag, undefined, className);
+    number.classList.add('management-stat-number');
+    const finalValue = countFormat.format(value);
+    const visible = el('span', finalValue);
+    visible.dataset.statValue = value;
+    visible.setAttribute('aria-hidden', 'true');
+    number.append(visible, el('span', label ? `${label}: ${finalValue}` : finalValue, 'visually-hidden'));
+    return number;
+  }
+
+  function animateStatBlocks(blocks) {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (preference.matches || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const {target, isIntersecting} of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        delete target.dataset.statPending;
+        sportdiMotion.enter(target, {distance:8, duration:.45});
+        const numbers = [...target.querySelectorAll('[data-stat-value]')];
+        const bars = [...target.querySelectorAll('[data-stat-width]')];
+        const startTime = performance.now();
+        function tick(now) {
+          if (!target.isConnected) return;
+          const progress = preference.matches ? 1 : Math.max(0, Math.min(1, (now - startTime) / 800));
+          const eased = 1 - (1 - progress) ** 3;
+          for (const number of numbers) {
+            const finalValue = Number(number.dataset.statValue);
+            number.textContent = countFormat.format(progress === 1 ? finalValue : Math.floor(finalValue * eased));
+          }
+          for (const bar of bars) bar.style.width = `${Number(bar.dataset.statWidth) * eased}%`;
+          if (progress < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }
+    }, {threshold:.12});
+    for (const block of blocks) {
+      block.dataset.statPending = '';
+      observer.observe(block);
+    }
+    return observer;
+  }
+
+  function overviewBreakdown(title, rows, total) {
+    const section = el('section', undefined, 'management-card management-overview-panel');
+    section.append(el('h2', title));
+    const list = el('ul', undefined, 'management-overview-breakdown');
+    for (const [label, count] of rows) {
+      const item = el('li');
+      const caption = el('div');
+      caption.append(el('span', label), statNumber('strong', count));
+      const bar = el('div', undefined, 'management-overview-bar');
+      bar.setAttribute('aria-hidden', 'true');
+      const fill = el('span');
+      const width = total ? count / total * 100 : 0;
+      fill.dataset.statWidth = width;
+      fill.style.width = `${width}%`;
+      bar.append(fill);
+      item.append(caption, bar);
+      list.append(item);
+    }
+    section.append(rows.length ? list : state('Chưa có số liệu.'));
+    return section;
+  }
+
+  async function loadPriceGroups(items, read) {
+    const results = [];
+    for (let start = 0; start < items.length; start += 8) {
+      results.push(...await Promise.all(items.slice(start, start + 8).map(read)));
+    }
+    return results;
+  }
+
+  function weeklyRateAt(rules, day, clock) {
+    const previousDay = (day + 6) % 7;
+    return rules.find(rule => {
+      const {start_time: start, end_time: end, days_of_week_mask: days} = rule;
+      const today = Boolean(days & (1 << day));
+      if (start < end) return today && start <= clock && clock < end;
+      return (today && start <= clock) || (Boolean(days & (1 << previousDay)) && clock < end);
+    });
+  }
+
+  function priceBar(price, scale, label, tone) {
+    const bar = el('div', undefined, `management-price-series is-${tone}`);
+    const fill = el('span', undefined, 'management-price-fill');
+    const width = price / scale * 100;
+    fill.dataset.statWidth = width;
+    fill.style.width = `${width}%`;
+    fill.setAttribute('aria-hidden', 'true');
+    const amount = statNumber('span', price, label, 'management-price-value');
+    bar.append(fill, amount);
+    return bar;
+  }
+
+  function priceChart(title, rows, scale, hourly) {
+    const card = el('section', undefined, 'management-card management-price-chart');
+    card.append(el('h3', title));
+    if (!rows.length) {
+      card.append(state('Chưa có sân tại cụm đang hoạt động.'));
+      return card;
+    }
+    const list = el('ul', undefined, 'management-price-list');
+    if (rows.length > 6) {
+      list.tabIndex = 0;
+      list.setAttribute('aria-label', `Bảng giá ${title}`);
+    }
+    for (const row of rows) {
+      const item = el('li');
+      const name = el('div', undefined, 'management-price-name');
+      name.append(el('span', row.court_name), el('small', row.facility_name));
+      const plot = el('div', undefined, 'management-price-plot');
+      if (row.max === null) {
+        plot.append(el('span', hourly ? 'Không có giá giờ này' : 'Chưa có giá tuần', 'management-price-missing'));
+      } else {
+        plot.append(priceBar(row.max, scale, hourly ? 'Giá theo giờ' : 'Giá cao nhất', 'high'));
+        if (!hourly) plot.append(priceBar(row.min, scale, 'Giá thấp nhất', 'low'));
+      }
+      item.append(name, plot);
+      list.append(item);
+    }
+    card.append(list);
+    if (rows.some(row => row.max !== null)) {
+      const axis = el('div', undefined, 'management-price-axis');
+      const ticks = el('div');
+      for (const tick of [0, scale / 2000, scale / 1000]) ticks.append(el('span', countFormat.format(tick)));
+      axis.append(el('span', 'Nghìn đ/giờ'), ticks);
+      axis.setAttribute('aria-hidden', 'true');
+      card.append(axis);
+    }
+    return card;
+  }
+
+  async function addPriceCharts(current) {
+    const section = el('section', undefined, 'management-price-section');
+    const title = el('h2', 'So sánh giá thuê sân');
+    title.id = 'management-price-title';
+    section.setAttribute('aria-labelledby', title.id);
+    const status = el('p', 'Đang tải bảng giá sân…', 'management-state');
+    status.setAttribute('role', 'status');
+    section.append(title, status);
+    outlet.append(section);
+    try {
+      const facilities = await api('/facilities');
+      const groups = await loadPriceGroups(facilities, async facility => {
+        const courts = await api(`/facilities/${facility.facility_id}/courts`);
+        return courts.filter(court => priceSports.has(court.sport_type))
+          .map(court => ({...court, facility_name:facility.facility_name}));
+      });
+      if (current !== version) return;
+      const courts = await loadPriceGroups(groups.flat(), async court => {
+        const rules = await api(`${pricePath}/${court.court_id}`);
+        return {...court, rules:rules.filter(rule => Number(rule.editable) && Number(rule.is_active))};
+      });
+      if (current !== version) return;
+
+      const controls = el('div', undefined, 'management-price-controls');
+      const mode = labeledField(controls, 'Thời gian', select([['all', 'Toàn thời gian'], ['hour', 'Theo giờ']], 'all'));
+      const hours = el('div', undefined, 'management-price-controls');
+      const day = labeledField(hours, 'Ngày trong tuần', select(rentalDays.map((name, i) => [String(i), name === 'CN' ? 'Chủ nhật' : `Thứ ${i + 2}`]), '0'));
+      const time = labeledField(hours, 'Giờ tại Hà Nội', el('input'));
+      Object.assign(time, {type:'time', value:'18:00', required:true});
+      controls.append(hours);
+      const note = el('p', undefined, 'management-price-note');
+      const legend = el('ul', undefined, 'management-price-legend');
+      legend.append(el('li', 'Giá cao nhất', 'is-high'), el('li', 'Giá thấp nhất', 'is-low'));
+      const grid = el('div', undefined, 'management-price-grid');
+      section.replaceChildren(title, controls, note, legend, grid);
+
+      function updatePrices() {
+        priceObserver?.disconnect();
+        const hourly = mode.value === 'hour';
+        hours.hidden = !hourly;
+        legend.hidden = hourly;
+        note.textContent = hourly
+          ? 'Đơn giá trong khung giờ đã chọn theo bảng giá tuần. Giá được xếp từ cao đến thấp.'
+          : 'Khoảng giá thấp nhất–cao nhất theo bảng giá tuần. Các sân được xếp theo mức cao nhất.';
+        if (hourly && !time.validity.valid) {
+          grid.replaceChildren(state('Chọn giờ để xem mức giá áp dụng.'));
+          return;
+        }
+        const rows = courts.map(court => {
+          const rule = hourly ? weeklyRateAt(court.rules, Number(day.value), `${time.value}:00`) : null;
+          const rates = hourly ? (rule ? [Number(rule.price_per_hour)] : []) : court.rules.map(entry => Number(entry.price_per_hour));
+          return {...court, min:rates.length ? Math.min(...rates) : null, max:rates.length ? Math.max(...rates) : null};
+        }).sort((a, b) => (b.max ?? -1) - (a.max ?? -1) || a.court_name.localeCompare(b.court_name, 'vi'));
+        const scale = Math.max(2000, Math.ceil((rows[0]?.max ?? 0) / 2000) * 2000);
+        grid.replaceChildren(...Array.from(priceSports, ([sport, name]) =>
+          priceChart(name, rows.filter(row => row.sport_type === sport), scale, hourly)));
+        priceObserver = animateStatBlocks(grid.children);
+      }
+      controls.addEventListener('change', updatePrices);
+      updatePrices();
+    } catch (error) {
+      if (current !== version) return;
+      if (error.status === 401) { handleError(error, current); return; }
+      status.textContent = error.message;
+      section.append(managementButton('Thử lại bảng giá', () => { section.remove(); addPriceCharts(current); }));
+    }
+  }
+
+  async function overviewView(current) {
+    const [accounts, courts, occupancy] = await Promise.all([
+      api('/admin/users'), api('/facilities/court-counts'), api('/facilities/court-occupancy'),
+    ]);
+    if (current !== version) return;
+    const owners = accounts.filter(account => account.role === 'OWNER');
+    const pending = owners.filter(owner => owner.status === 'Inactive').length;
+    const metrics = el('dl', undefined, 'management-overview-metrics');
+    for (const [label, count] of [
+      ['Tài khoản chủ sân', owners.length], ['Chủ sân chờ duyệt', pending],
+      ['Sân đã đăng ký tại cụm hoạt động', courts.total], ['Sân đang nhận đặt', occupancy.total],
+    ]) {
+      const metric = el('div', undefined, 'management-card management-overview-metric');
+      metric.append(el('dt', label), statNumber('dd', count));
+      metrics.append(metric);
+    }
+    const panels = el('div', undefined, 'management-overview-panels');
+    panels.append(
+      overviewBreakdown('Trạng thái chủ sân', [
+        ['Đang hoạt động', owners.filter(owner => owner.status === 'Active').length],
+        ['Chờ duyệt', pending], ['Đã khóa', owners.filter(owner => owner.status === 'Locked').length],
+      ], owners.length),
+      overviewBreakdown('Sân theo môn', courts.sports.map(sport => [sport.name, Number(sport.court_count)]), courts.total),
+    );
+    outlet.replaceChildren(sectionHeading('Số liệu hệ thống', group(managementButton('Làm mới', () => render()))), metrics, panels);
+    if (accounts.length === 100) outlet.append(el('p', 'Số liệu chủ sân dựa trên 100 tài khoản mới nhất.', 'management-count'));
+    overviewObserver = animateStatBlocks([...metrics.children, ...panels.children]);
+    void addPriceCharts(current);
+  }
+
   async function accountsView(current) {
     const accounts = await api('/admin/users');
     if (current !== version) return;
@@ -537,14 +776,16 @@
     return form;
   }
 
-  async function signOut(event, current) {
+  async function signOut(event, current, returnToLogin = false) {
     const trigger = event.currentTarget;
     trigger.disabled = true;
     try {
       await api('/auth/logout', {});
       facilityId = '';
       filters = {status:'', facility_id:'', date:''};
+      if (returnToLogin) history.replaceState(null, '', '#quan-ly');
       setUser(null);
+      if (returnToLogin) heading.focus();
     } catch (error) {
       handleError(error, current);
     } finally {
@@ -560,6 +801,8 @@
 
   function render(focusHeading = false, message = '', isError = false) {
     const current = ++version;
+    overviewObserver?.disconnect();
+    priceObserver?.disconnect();
     const hash = ['#dat-san', '#finder-area'].includes(location.hash) ? '#hero' : location.hash;
     if (hash !== location.hash) history.replaceState(null, '', hash);
     const show = hash === '#quan-ly' || hash.startsWith('#quan-ly/');
@@ -591,6 +834,8 @@
     showNotice(message, isError);
     const role = user?.role;
     const authorized = role === 'OWNER' || role === 'ADMIN';
+    backToLogin.hidden = role !== 'ADMIN';
+    workspace.classList.toggle('is-admin', role === 'ADMIN');
     workspace.classList.toggle('is-guest', !authorized);
     const accountArea = byId('management-account');
     accountArea.replaceChildren();
@@ -622,8 +867,9 @@
     const selectedSport = addCourtRoutes.get(hash);
     const requestedSport = role === 'OWNER' ? selectedSport : undefined;
     const ownerRoutes = [routes.facilities, routes.bookings, routes.customers];
-    const route = role === 'ADMIN' ? routes.accounts :
-      requestedSport ? routes.facilities : ownerRoutes.includes(hash) ? hash : routes.bookings;
+    const route = role === 'ADMIN'
+      ? (hash === routes.overview || hash === '#quan-ly' ? routes.overview : routes.accounts)
+      : requestedSport ? routes.facilities : ownerRoutes.includes(hash) ? hash : routes.bookings;
     if (!requestedSport && hash !== route) history.replaceState(null, '', route);
     if (selectedSport && role !== 'OWNER') showNotice('Chỉ tài khoản chủ sân được thêm sân.', true);
     for (const link of links) {
@@ -647,10 +893,12 @@
     [routes.facilities]:['Cụm sân của tôi', 'Quản lý cụm sân, khung giờ cho thuê và trạng thái từng sân.', facilitiesView],
     [routes.bookings]:['Đơn đặt sân', 'Theo dõi lịch đặt, duyệt hoặc từ chối yêu cầu của người chơi.', bookingsView],
     [routes.customers]:['Khách hàng', 'Tìm người đã đặt sân và xem lịch đặt tại các cụm sân của bạn.', customersView],
+    [routes.overview]:['Tổng quan quản trị', 'Theo dõi tài khoản chủ sân và số sân trên Sportdi.', overviewView],
     [routes.accounts]:['Quản lý tài khoản', 'Kiểm duyệt chủ sân và quản lý quyền truy cập tài khoản.', accountsView],
   };
 
   byId('manage-courts').onclick = () => { location.hash = routes.facilities; };
+  backToLogin.onclick = event => signOut(event, version, true);
   for (const [hash, sportCode] of addCourtRoutes) {
     const tile = [...sportTiles].find(item => item.dataset.sport === sportCode);
     tile.onclick = () => { location.hash = hash; };

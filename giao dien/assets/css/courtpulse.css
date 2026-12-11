@@ -1025,7 +1025,7 @@
   margin-top:var(--section-gap);
 }
 
-.process-action .process-green-action {
+.process-green-action {
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -1039,7 +1039,7 @@
   font-weight:700;
 }
 
-.process-action .process-green-action:hover {
+.process-green-action:hover {
   background:#e2fa9e;
   color:#16372c;
 }
@@ -1107,7 +1107,7 @@
 .occupancy-dot.account-pending { background:#ffd783; }
 .occupancy-dot.account-locked { background:#f0ad9b; }
 .court-chart-card .process-chart-note { margin-top:10px; color:#c8ded3; font-size:.85rem; }
-.court-chart-card #owner-accounts-retry { margin-top:10px; }
+.court-chart-card :is(#owner-accounts-login, #owner-accounts-retry) { margin-top:10px; }
 
 .occupancy-legend {
   flex:1 1 190px;

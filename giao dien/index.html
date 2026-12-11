@@ -9,12 +9,12 @@
   <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.css">
   <!-- Adapted from Arsha by BootstrapMade. https://bootstrapmade.com/arsha-free-bootstrap-html-template-corporate/ -->
   <link rel="stylesheet" href="/assets/css/main.css">
-  <link rel="stylesheet" href="/assets/css/courtpulse.css?v=role-tabs-2">
-  <link rel="stylesheet" href="/assets/css/management.css">
+  <link rel="stylesheet" href="/assets/css/courtpulse.css?v=admin-chart">
+  <link rel="stylesheet" href="/assets/css/management.css?v=overview-scroll">
   <script src="/assets/vendor/motion/motion-mini.min.js" defer></script>
   <script src="/assets/js/sportdi-motion.js" defer></script>
-  <script src="/assets/js/courtpulse.js?v=role-tabs-2" defer></script>
-  <script src="/assets/js/management.js?v=role-tabs-2" defer></script>
+  <script src="/assets/js/courtpulse.js?v=admin-chart" defer></script>
+  <script src="/assets/js/management.js?v=overview-scroll" defer></script>
 </head>
 <body>
 <section id="management" class="management" aria-labelledby="management-heading" hidden>
@@ -24,9 +24,13 @@
         <a href="#quan-ly/cum-san" data-management-role="OWNER" hidden><i class="bi bi-grid" aria-hidden="true"></i> Cụm sân</a>
         <a href="#quan-ly/don-dat" data-management-role="OWNER" hidden><i class="bi bi-calendar-check" aria-hidden="true"></i> Đơn đặt sân</a>
         <a href="#quan-ly/khach-hang" data-management-role="OWNER" hidden><i class="bi bi-people" aria-hidden="true"></i> Khách hàng</a>
+        <a href="#quan-ly/tong-quan" data-management-role="ADMIN" hidden><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Tổng quan</a>
         <a href="#quan-ly/tai-khoan" data-management-role="ADMIN" hidden><i class="bi bi-people" aria-hidden="true"></i> Tài khoản</a>
       </nav>
-      <a class="management-home" href="#hero"><i class="bi bi-arrow-left" aria-hidden="true"></i> Về trang chủ</a>
+      <div class="management-sidebar-exits">
+        <a class="management-home" href="#hero"><i class="bi bi-arrow-left" aria-hidden="true"></i> Về trang chủ</a>
+        <button id="management-back-to-login" type="button" hidden><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Về trang đăng nhập</button>
+      </div>
     </aside>
     <div class="management-main">
       <header class="management-header">
@@ -250,7 +254,8 @@
         </div>
         <aside class="court-chart-card" aria-labelledby="owner-accounts-title">
           <h3 id="owner-accounts-title">Tài khoản chủ sân đã đăng ký</h3>
-          <p id="owner-accounts-status" role="status">Đăng nhập bằng tài khoản quản trị viên để xem số liệu.</p>
+          <p id="owner-accounts-status" role="status"></p>
+          <a id="owner-accounts-login" class="process-green-action" href="#quan-ly/tai-khoan" hidden>Đăng nhập ngay</a>
           <div class="occupancy-content" id="owner-accounts-content" hidden>
             <div class="occupancy-donut owner-accounts-donut" id="owner-accounts-donut" aria-hidden="true"></div>
             <ul class="occupancy-legend">

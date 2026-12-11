@@ -63,7 +63,7 @@ a { text-decoration: none; }
 }
 
 .management-sidebar nav { display: grid; gap: 6px; }
-.management-sidebar a {
+.management-sidebar :is(a, button) {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -71,7 +71,7 @@ a { text-decoration: none; }
   padding: 8px 12px;
   border-radius: 10px;
 }
-.management-sidebar a:is(:hover, [aria-current]) {
+.management-sidebar :is(a:not(.management-brand), button):is(:hover, [aria-current]) {
   background: #2a5585;
   color: white;
 }
@@ -80,7 +80,25 @@ a { text-decoration: none; }
   max-width: 100%;
   padding: 0;
 }
-.management-home { margin-top: auto; }
+.management-sidebar-exits { display: grid; gap: 4px; margin-top: auto; }
+.management-sidebar-exits button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+.management-sidebar button:disabled { opacity: .7; }
+
+@media (min-width: 951px) {
+  .management.is-admin .management-sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
+    overflow-y: auto;
+  }
+}
 
 .management-main { min-width: 0; }
 .management-header {
@@ -97,6 +115,100 @@ a { text-decoration: none; }
 .management-header .management-actions { align-items: center; justify-content: flex-end; }
 .management-content { max-width: 1400px; margin-inline: auto; padding: clamp(18px, 4vw, 48px); }
 #management-description { margin-bottom: 24px; }
+.management-overview-metrics, .management-overview-panels {
+  display: grid;
+  gap: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .management [data-stat-pending] { opacity: 0; }
+}
+.management-stat-number { position: relative; }
+.management-overview-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  margin: 0 0 20px;
+}
+.management-card.management-overview-metric { border-top: 3px solid #327bc4; }
+.management-overview-metric dt { color: var(--management-muted); font-size: .9rem; }
+.management-overview-metric dd {
+  margin: 6px 0 0;
+  color: var(--management-ink);
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.management-overview-panels {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+.management-overview-breakdown {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.management-overview-breakdown li > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
+.management-overview-bar { height: 8px; margin-top: 6px; overflow: hidden; border-radius: 5px; background: #e5edf6; }
+.management-overview-bar span { display: block; height: 100%; border-radius: inherit; background: #327bc4; }
+.management .management-price-section { margin-top: 28px; padding: 0; background: transparent; }
+.management-price-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
+.management-price-section > .management-price-controls { margin-top: 14px; }
+.management-price-controls label { display: grid; gap: 4px; color: var(--management-muted); font-size: .9rem; font-weight: 700; }
+.management-price-controls :is(select, input) {
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid #aabbd0;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--management-ink);
+}
+.management .management-price-note { margin: 10px 0 16px; font-size: .9rem; }
+.management-price-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.management-card.management-price-chart {
+  --price-label-width: clamp(88px, 30%, 142px);
+  --price-value-space: 8ch;
+  --price-high: #055bb4;
+  --price-low: #173b65;
+  min-width: 0;
+  min-height: 220px;
+}
+.management-price-chart h3 { font-size: 1.2rem; }
+.management-price-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 14px; padding: 0; list-style: none; font-size: .85rem; }
+.management-price-legend li { display: flex; align-items: center; gap: 6px; }
+.management-price-legend li::before { width: 14px; height: 9px; border-radius: 5px; background: #055bb4; content: ""; }
+.management-price-legend .is-low::before { background: #173b65; }
+.management-price-list {
+  max-height: 350px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.management-price-list li, .management-price-axis {
+  display: grid;
+  grid-template-columns: var(--price-label-width) minmax(0, 1fr);
+  gap: 8px;
+}
+.management-price-list li { min-height: 55px; align-items: stretch; }
+.management-price-name { align-self: center; padding: 5px 0; font-size: .85rem; line-height: 1.25; overflow-wrap: anywhere; }
+.management-price-name small { display: block; margin-top: 2px; color: var(--management-muted); }
+.management-price-plot {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border-inline-start: 1px solid #d8e3ef;
+}
+.management-price-series { display: flex; align-items: center; margin-inline-end: var(--price-value-space); }
+.management-price-fill { flex: none; height: 14px; border-radius: 5px; background: var(--price-high); }
+.management-price-series.is-low .management-price-fill { background: var(--price-low); }
+.management-price-value { padding-inline-start: 4px; white-space: nowrap; color: var(--management-muted); font-size: .74rem; font-variant-numeric: tabular-nums; }
+.management-price-missing { padding-inline-start: 6px; color: var(--management-muted); font-size: .8rem; }
+.management-price-axis { margin-top: 3px; color: var(--management-muted); font-size: .75rem; }
+.management-price-axis div { display: flex; justify-content: space-between; margin-inline-end: var(--price-value-space); border-top: 1px solid #d8e3ef; padding-top: 3px; }
+@media (max-width: 680px) {
+  .management-price-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .management-notice {
   margin-bottom: 18px;
   padding: 12px 16px;
@@ -266,15 +378,16 @@ a { text-decoration: none; }
   .management { grid-template-columns: minmax(0, 1fr); }
   .management-sidebar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 15px; }
   .management-sidebar nav { display: flex; flex-wrap: wrap; }
-  .management-sidebar .management-home { margin: 0 0 0 auto; }
+  .management-sidebar-exits { display: flex; flex-wrap: wrap; margin: 0 0 0 auto; }
 }
 
 @media (max-width: 640px) {
   .management-booking, .management-account { grid-template-columns: minmax(0, 1fr); }
   .management-account .management-actions:last-child { justify-content: flex-start; }
   .management-header { align-items: flex-start; }
-  .management-sidebar .management-home { margin-left: 0; }
-  .management-sidebar a { padding-inline: 8px; }
+  .management-sidebar-exits { margin-left: 0; }
+  .management-sidebar :is(a, button) { padding-inline: 8px; }
+  .management-sidebar-exits button { width: auto; }
   .management-sidebar nav { flex-basis: 100%; }
   .management-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .management-filters label:first-child { grid-column: 1 / -1; }
@@ -315,7 +428,13 @@ a { text-decoration: none; }
   aspect-ratio: 21 / 8;
   object-fit: cover;
   object-position: center 51%;
-  border-radius: 8px;
+  /* Blend the cream pixels of the original artwork into the surrounding surface. */
+  filter: brightness(1.13);
+  mix-blend-mode: multiply;
+}
+.management-brand .sportdi-logo {
+  filter: grayscale(1) invert(1) contrast(1.28) sepia(.3) hue-rotate(165deg) saturate(1.6);
+  mix-blend-mode: screen;
 }
 .management-guest-brand .sportdi-logo { width: 192px; }
 .cp .brand .sportdi-logo { width: 148px; }

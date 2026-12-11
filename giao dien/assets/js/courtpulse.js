@@ -181,19 +181,26 @@ async function loadOwnerAccounts() {
   const status = byId('owner-accounts-status');
   const content = byId('owner-accounts-content');
   const scope = byId('owner-accounts-scope');
+  const login = byId('owner-accounts-login');
   const retry = byId('owner-accounts-retry');
   content.hidden = true;
   scope.hidden = true;
+  login.hidden = true;
   retry.hidden = true;
-  if (user?.role !== 'ADMIN') {
-    for (const label of Object.values(ownerAccountLabels)) byId(label).textContent = '';
-    status.textContent = 'Đăng nhập bằng tài khoản quản trị viên để xem số liệu.';
-    return;
-  }
+  for (const label of Object.values(ownerAccountLabels)) byId(label).textContent = '';
   if (!ownerAccountsVisible()) return;
 
   status.textContent = 'Đang tải số tài khoản chủ sân…';
   try {
+    const session = await api('/auth/me');
+    if (version !== ownerAccountsVersion || !ownerAccountsVisible()) return;
+    if (user?.user_id !== session.user_id || user?.role !== session.role) {
+      setUser(session, {refreshChart:false});
+    }
+    if (session.role !== 'ADMIN') {
+      status.textContent = 'Chỉ quản trị viên được xem số liệu tài khoản chủ sân.';
+      return;
+    }
     const accounts = await api('/admin/users');
     if (version !== ownerAccountsVersion || !ownerAccountsVisible()) return;
     const counts = {Active:0, Inactive:0, Locked:0};
@@ -217,8 +224,14 @@ async function loadOwnerAccounts() {
     content.hidden = false;
   } catch (error) {
     if (version !== ownerAccountsVersion || !ownerAccountsVisible()) return;
-    if (error.status === 401 || error.status === 403) {
+    if (error.status === 401) {
+      if (user) setUser(null, {refreshChart:false});
       status.textContent = 'Đăng nhập bằng tài khoản quản trị viên để xem số liệu.';
+      login.hidden = false;
+      return;
+    }
+    if (error.status === 403) {
+      status.textContent = 'Chỉ quản trị viên được xem số liệu tài khoản chủ sân.';
       return;
     }
     status.textContent = error.message;
@@ -232,6 +245,9 @@ function loadProcessSummary() {
 }
 
 byId('owner-accounts-retry').onclick = loadOwnerAccounts;
+window.addEventListener('focus', () => {
+  if (ownerAccountsVisible()) loadOwnerAccounts();
+});
 
 function button(text, action, cls = 'action') {
   const node = el('button', text, cls);
@@ -258,10 +274,10 @@ panel.addEventListener('close', () => {
   sportdiMotion.cancel(panel);
   sportdiMotion.cancel(body);
 });
-function setUser(value) {
+function setUser(value, {refreshChart = true} = {}) {
   user = value;
   account.querySelector('span').textContent = ['OWNER', 'ADMIN'].includes(user?.role) ? 'Vào khu quản lý' : 'Đăng nhập quản lý';
-  loadOwnerAccounts();
+  if (refreshChart) loadOwnerAccounts();
   document.dispatchEvent(new Event('sportdi:session'));
 }
 function authFields() {
