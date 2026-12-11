@@ -1,6 +1,6 @@
-# Sportdi · Contract App giai đoạn shell
+# Sportdi · Contract App và xác thực
 
-Phương quản lý cấu hình Expo, layout, thành phần dùng chung, client HTTP và auth context. Shell dùng Expo SDK 58, npm và package-lock.json. Cài đúng bộ phiên bản bằng `npm.cmd ci` trong `mobile/`. Bản Expo Go trên Android cần hỗ trợ SDK 58. [Expo Go](https://expo.dev/go)
+Phương quản lý cấu hình Expo, layout, thành phần dùng chung, client HTTP và auth context. Shell dùng Expo SDK 58, npm và package-lock.json. Cài đúng bộ phiên bản bằng `npm.cmd ci` trong `mobile/`. Bản Expo Go trên thiết bị cần hỗ trợ SDK 58. [Expo Go](https://expo.dev/go)
 
 ## Cấu trúc và điều hướng
 
@@ -9,7 +9,7 @@ Phương quản lý cấu hình Expo, layout, thành phần dùng chung, client 
 | Đường dẫn | Tham số / hành vi | Phụ trách sau shell |
 | --- | --- | --- |
 | `/` | Có user mở home, còn lại mở login | Phương |
-| `/auth/login`, `/auth/register` | Nút mở bản xem trước trên login dẫn đến home | Phương |
+| `/auth/login`, `/auth/register` | Đăng nhập và đăng ký dành cho khách | Phương |
 | `/home`, `/history`, `/profile` | Ba tab trang chủ, lịch của tôi, tài khoản | Nhật, Huy, Phương |
 | `/search` | Mở tìm sân từ home | Nhật |
 | `/courts/[facilityId]` | Mã cụm sân trên path | Nhật |
@@ -51,6 +51,8 @@ type AppUser = { user_id: number; full_name: string; email: string; role: 'USER'
 type AuthContextValue = {
   user: AppUser | null;
   loading: boolean;
+  initializing: boolean;
+  sessionMessage: string | null;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
   refreshUser(): Promise<void>;
@@ -58,13 +60,21 @@ type AuthContextValue = {
 function useAuth(): AuthContextValue;
 ```
 
-Shell khởi động với `user = null`, `loading = false`. Người dùng mở bản xem trước từ màn hình đăng nhập. `signIn` hiện reject với `AUTH_PENDING`. `refreshUser` đọc `/auth/me`, bật loading trong lúc kiểm tra, chỉ nhận role USER, coi 401 là khách và ném lỗi khác về caller. Bất kỳ phản hồi 401 nào qua client đều xóa user trong context. `signOut` gọi POST `/auth/logout`, xóa user sau khi server xác nhận. Dữ liệu phiên do cookie httpOnly của Express quản lý.
+Khi mở hoặc reload App, provider gọi GET `/auth/me`. `initializing` báo lần kiểm tra đầu tiên. `loading` báo lúc chạy một thao tác xác thực. `sessionMessage` chứa thông báo hết phiên hoặc lỗi kiểm tra lần đầu, nếu có.
 
-Nhánh `feature/app-auth` bổ sung biểu mẫu, khôi phục phiên khi mở app và chuyển về login khi phiên hết hạn. Trước khi tích hợp màn hình cần quyền, Phương kiểm tra trên Android thật theo thứ tự login → me → bookings/me → reload → me → logout → me (401), ghi lại kết quả và thống nhất cơ chế với Huy.
+- `signIn` gửi POST `/auth/login` rồi xác minh lại GET `/auth/me` trước khi nhận user. Chỉ nhận role `USER` từ backend. Role khác trả lỗi `APP_ROLE_FORBIDDEN` và yêu cầu backend hủy phiên vừa nhận. Nếu POST thành công nhưng GET `/auth/me` trả 401, App hiển thị lỗi `COOKIE_SESSION_MISSING`.
+- `refreshUser` gọi GET `/auth/me`. HTTP 401 đưa context về trạng thái khách. Lỗi khác được ném về caller để hiển thị và cho phép thử lại. Lỗi kết nối khi kiểm tra lại từ hồ sơ giữ thông tin đã xác minh.
+- `signOut` gửi POST `/auth/logout`. Khi thành công hoặc nhận 401, App xóa user. Lỗi kết nối hoặc lỗi server được hiển thị để người dùng thử lại.
+- Client báo 401 cho provider để xóa user và yêu cầu POST `/auth/logout` xóa cookie httpOnly nếu còn. 401 của login và logout do chính thao tác tương ứng xử lý. Phản hồi muộn từ phiên trước được bỏ qua khi cập nhật xác thực. Root layout bảo vệ các tab và route nghiệp vụ, đưa khách về login và xóa lịch sử route được bảo vệ khi phiên kết thúc.
+- Đăng ký dùng POST `/auth/register` với `full_name,email,phone,password`. HTTP 201 đưa người dùng về đăng nhập.
 
-## Kiểm tra từ điện thoại
+Express quản lý cookie `courtpulse.sid` httpOnly, `SameSite=Lax`, thời hạn 1 giờ và store mặc định trong bộ nhớ. Dùng cùng một host cho mọi request. Cookie do fetch của thiết bị quản lý với `credentials: 'include'`. Phiên có thể hết hạn sau khi restart backend. Cơ chế dự phòng Bearer/SecureStore phụ thuộc kết quả thử cookie trên thiết bị và thống nhất với Huy. [React Native Networking](https://reactnative.dev/docs/network#known-issues-with-fetch-and-cookie-based-authentication)
 
-1. Khởi động MySQL của nhóm và Express bằng cấu hình trong README. Kiểm tra `/api/health` qua IPv4 Wi-Fi của máy chạy backend từ trình duyệt điện thoại.
-2. Trong `mobile/`, sao chép `.env.example` thành `.env`, sửa IPv4 và cổng, chạy `npm.cmd ci` rồi `npm.cmd start -- --lan`. Quét QR bằng Expo Go trên cùng Wi-Fi.
-3. Chọn **Mở khung ứng dụng**. Bấm **Kiểm tra kết nối máy chủ** và **Tải danh sách môn thể thao**. Hai nút gọi độc lập, có trạng thái đang tải và cho bấm lại sau lỗi. Health cần trả ok/connected. Sports hiển thị tên môn từ DB hoặc thông báo danh sách rỗng.
-4. Đi từ Tìm sân đến kết quả và chi tiết đơn minh họa. Chuyển giữa ba tab, thử trang đăng ký từ màn hình đăng nhập. Ghi nhận kết quả trên thiết bị trước khi đóng băng SHA shell.
+## Kiểm tra trên iPhone
+
+1. Chạy backend theo README với DB demo của nhóm. Trên iPhone cùng Wi-Fi, kiểm tra `http://IP-LAN:3000/api/health` trả `status: ok` và `database: connected`.
+2. Trong `mobile/`, sao chép `.env.example` thành `.env`, điền `EXPO_PUBLIC_API_URL=http://IP-LAN:3000/api`, chạy `npm.cmd ci` rồi `npm.cmd start -- --lan`. Quét QR trên iPhone và mở trong Expo Go hỗ trợ SDK 58. Nếu iOS hỏi, cho Expo Go truy cập mạng cục bộ.
+3. Đăng ký tài khoản demo hoặc dùng tài khoản `USER` có sẵn. Đăng nhập, mở tab **Tài khoản**, kiểm tra họ tên/email. Bấm **Tải lại thông tin** để gọi lại `/auth/me` và **Kiểm tra /bookings/me (dev)** để xác nhận cookie dùng được ngoài module auth.
+4. Mở menu Expo Go và chọn **Reload**, rồi mở lại tab **Tài khoản**. Thử thêm một lần đóng hẳn và mở lại Expo Go, dùng cùng URL và giữ nguyên backend. App cần phục hồi cùng người dùng.
+5. Bấm **Đăng xuất**. Trên login, bấm **Kiểm tra /auth/me (dev)** và xác nhận HTTP 401. Reload lần nữa rồi kiểm tra App vẫn ở login.
+6. Thử sai mật khẩu và đăng nhập với tài khoản `OWNER` hoặc `ADMIN` đang hoạt động. App cần báo lỗi tiếng Việt và giữ màn hình đăng nhập. Nếu login báo không giữ được phiên hoặc mất phiên khi reload dù backend vẫn chạy và cookie chưa hết hạn, ghi lại bước lỗi, phiên bản iOS và Expo Go để quyết định cơ chế cùng Huy.
