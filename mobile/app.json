@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Sportdi",
+    "slug": "sportdi",
+    "scheme": "sportdi",
+    "version": "1.0.0",
+    "plugins": [
+      "expo-router"
+    ],
+    "userInterfaceStyle": "light"
+  }
+}
