@@ -5,6 +5,7 @@
   const description = byId('management-description');
   const notice = byId('management-notice');
   const outlet = byId('management-view');
+  const pageActions = byId('management-page-actions');
   const landingCover = byId('hero');
   const backToLogin = byId('management-back-to-login');
   const trail = byId('management-guest-trail').getContext('2d');
@@ -247,14 +248,25 @@
   async function facilitiesView(current, requestedSport) {
     const [facilities, sports] = await Promise.all([api('/facilities/mine'), api('/facilities/sports')]);
     if (current !== version) return;
-    const toolbar = group(managementButton('Thêm cụm sân', () => editFacility(), 'primary'));
-    toolbar.classList.add('management-toolbar');
+    function addFacilityButton() {
+      const add = managementButton('Thêm cụm sân', () => editFacility(), 'primary');
+      const plus = el('i', undefined, 'bi bi-plus-lg');
+      plus.setAttribute('aria-hidden', 'true');
+      add.prepend(plus);
+      return add;
+    }
+    pageActions.append(addFacilityButton());
     if (!facilities.length) {
-      outlet.replaceChildren(toolbar, state(requestedSport ?
-        'Hãy thêm cụm sân trước. Sportdi sẽ giữ môn đã chọn để bạn tiếp tục thêm sân.' :
-        'Bạn chưa có cụm sân. Thêm cụm sân để bắt đầu quản lý.'));
+      const empty = el('div', undefined, 'management-empty');
+      const court = el('div', undefined, 'management-court-art');
+      court.setAttribute('aria-hidden', 'true');
+      empty.append(court, el('h2', 'Bạn chưa có cụm sân'), el('p', requestedSport ?
+        'Thêm cụm sân để tiếp tục với môn thể thao bạn đã chọn.' :
+        'Tạo cụm sân đầu tiên để thêm sân, đặt giờ mở cửa và thiết lập giá thuê.'), addFacilityButton());
+      outlet.replaceChildren(empty);
       return;
     }
+    const toolbar = el('div', undefined, 'management-toolbar management-facility-picker');
     const selected = facilities.find(row => String(row.facility_id) === facilityId);
     const facility = requestedSport && Number(selected?.is_active) !== 1 ?
       facilities.find(row => Number(row.is_active) === 1) || selected || facilities[0] :
@@ -756,7 +768,8 @@
       ], owners.length),
       overviewBreakdown('Sân theo môn', courts.sports.map(sport => [sport.name, Number(sport.court_count)]), courts.total),
     );
-    outlet.replaceChildren(sectionHeading('Số liệu hệ thống', group(managementButton('Làm mới', () => render()))), metrics, panels);
+    pageActions.append(managementButton('Làm mới', () => render()));
+    outlet.replaceChildren(metrics, panels);
     if (accounts.length === 100) outlet.append(el('p', 'Số liệu chủ sân dựa trên 100 tài khoản mới nhất.', 'management-count'));
     overviewObserver = animateStatBlocks([...metrics.children, ...panels.children]);
     void addPriceCharts(current);
@@ -766,11 +779,11 @@
     const accounts = await api('/admin/users');
     if (current !== version) return;
     const owners = accounts.filter(row => row.role === 'OWNER' && row.status === 'Inactive');
-    const toolbar = sectionHeading('Chủ sân chờ duyệt', group(
+    pageActions.append(
       managementButton('Quản lý bảng giá', () => pricingPanel()),
       managementButton('Làm mới', () => render()),
-    ));
-    outlet.replaceChildren(toolbar);
+    );
+    outlet.replaceChildren(el('h2', 'Chủ sân chờ duyệt', 'management-section-heading'));
     if (!owners.length) outlet.append(state('Không có chủ sân chờ duyệt trong danh sách hiện tại.'));
     const pending = el('div', undefined, 'management-list');
     const all = el('div', undefined, 'management-list');
@@ -910,26 +923,28 @@
     }
     const submit = el('button', 'Đăng nhập', 'management-button is-primary');
     submit.type = 'submit';
-    form.append(choices, submit);
+    const loginError = el('p', '', 'management-login-error');
+    loginError.setAttribute('role', 'alert');
+    const invalidLogin = 'Mật khẩu không đúng hoặc bạn chọn chưa đúng vai trò.';
+    form.append(choices, submit, loginError);
     form.onsubmit = async event => {
       event.preventDefault();
       submit.disabled = true;
-      showNotice('');
+      loginError.textContent = '';
       try {
         const {email, password, management_role: selectedRole} = Object.fromEntries(new FormData(form));
         const session = await api('/auth/login', {email, password});
-        const home = roleHomes[session.role];
-        const mismatch = home && selectedRole !== session.role;
-        const stillOnForm = current === version;
-        if (stillOnForm && home && requestedRole && requestedRole !== session.role) {
-          history.replaceState(null, '', home);
+        if (selectedRole !== session.role) {
+          await api('/auth/logout', {});
+          if (current === version) loginError.textContent = invalidLogin;
+          return;
+        }
+        if (current === version && requestedRole && requestedRole !== session.role) {
+          history.replaceState(null, '', roleHomes[session.role]);
         }
         setUser(session);
-        if (stillOnForm && mismatch) {
-          showNotice(`Tài khoản này có vai trò ${roleNames[session.role]}. Bạn đang ở khu vực ${roleNames[session.role]}.`);
-        }
       } catch (error) {
-        if (current === version) showNotice(error.message, true);
+        if (current === version) loginError.textContent = error.status === 401 ? invalidLogin : error.message;
       } finally {
         submit.disabled = false;
       }
@@ -962,6 +977,7 @@
 
   function render(focusHeading = false, message = '', isError = false) {
     const current = ++version;
+    pageActions.replaceChildren();
     overviewObserver?.disconnect();
     priceObserver?.disconnect();
     const hash = ['#dat-san', '#finder-area'].includes(location.hash) ? '#hero' : location.hash;
@@ -1024,8 +1040,8 @@
       link.removeAttribute('aria-current');
     }
     if (authorized) {
-      accountArea.append(el('strong', user.full_name),
-        managementButton('Đăng xuất', event => signOut(event, current)));
+      accountArea.textContent = user.full_name;
+      byId('management-avatar').textContent = user.full_name.trim().split(/\s+/).at(-1).slice(0, 1).toUpperCase();
     }
     if (!authorized) {
       heading.textContent = 'Đăng nhập';
@@ -1088,6 +1104,7 @@
 
   byId('manage-courts').onclick = () => { location.hash = routes.facilities; };
   backToLogin.onclick = event => signOut(event, version, true);
+  byId('management-logout').onclick = event => signOut(event, version);
   for (const [hash, sportCode] of addCourtRoutes) {
     const tile = [...sportTiles].find(item => item.dataset.sport === sportCode);
     tile.onclick = () => { location.hash = hash; };
