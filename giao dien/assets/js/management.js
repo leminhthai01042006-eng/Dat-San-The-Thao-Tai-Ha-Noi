@@ -22,6 +22,9 @@
   const courtStates = {Available:'Đang nhận đặt', Maintenance:'Đang bảo trì', Inactive:'Tạm ngừng'};
   const accountStates = {Active:'Đang hoạt động', Locked:'Đã khóa', Inactive:'Chưa kích hoạt'};
   const roleNames = {OWNER:'Chủ sân', ADMIN:'Quản trị viên', USER:'Người chơi'};
+  const ownerRoutes = [routes.facilities, routes.bookings, routes.customers];
+  const adminRoutes = [routes.overview, routes.accounts];
+  const roleHomes = {OWNER:routes.bookings, ADMIN:routes.overview};
   const bookingFilters = {Pending:'Đơn chờ xử lý', Confirmed:'Đã xác nhận', Cancelled:'Đã hủy hoặc từ chối', Expired:'Hết hạn', Completed:'Hoàn thành'};
   const dateFormat = new Intl.DateTimeFormat('vi-VN', {
     timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short', timeStyle:'short',
@@ -754,9 +757,29 @@
     if (accounts.length === 100) outlet.append(el('p', 'API trả tối đa 100 tài khoản mới nhất.', 'management-count'));
   }
 
-  function managementSignIn(current) {
+  function managementRoleForRoute(hash) {
+    if (ownerRoutes.includes(hash) || addCourtRoutes.has(hash)) return 'OWNER';
+    if (adminRoutes.includes(hash)) return 'ADMIN';
+  }
+
+  function managementSignIn(current, requestedRole) {
     const form = authFields();
     form.className = 'management-guest-form';
+    const choices = el('fieldset', undefined, 'management-role-choices');
+    choices.append(el('legend', 'Khu vực đăng nhập'));
+    for (const [role, description] of [
+      ['OWNER', 'Cụm sân, đơn đặt và khách hàng'],
+      ['ADMIN', 'Tổng quan và quản lý tài khoản'],
+    ]) {
+      const option = el('label');
+      const radio = el('input');
+      Object.assign(radio, {type:'radio', name:'management_role', value:role, checked:role === requestedRole, required:true});
+      const text = el('span');
+      text.append(el('strong', roleNames[role]), el('small', description));
+      option.append(radio, text);
+      choices.append(option);
+    }
+    form.prepend(choices);
     const submit = el('button', 'Đăng nhập', 'management-button is-primary');
     submit.type = 'submit';
     form.append(submit);
@@ -765,8 +788,18 @@
       submit.disabled = true;
       showNotice('');
       try {
-        const values = Object.fromEntries(new FormData(form));
-        setUser(await api('/auth/login', values));
+        const {email, password, management_role: selectedRole} = Object.fromEntries(new FormData(form));
+        const session = await api('/auth/login', {email, password});
+        const home = roleHomes[session.role];
+        const mismatch = home && selectedRole !== session.role;
+        const stillOnForm = current === version;
+        if (stillOnForm && home && requestedRole && requestedRole !== session.role) {
+          history.replaceState(null, '', home);
+        }
+        setUser(session);
+        if (stillOnForm && mismatch) {
+          showNotice(`Tài khoản này có vai trò ${roleNames[session.role]}. Bạn đang ở khu vực ${roleNames[session.role]}.`);
+        }
       } catch (error) {
         if (current === version) showNotice(error.message, true);
       } finally {
@@ -833,6 +866,7 @@
     sportdiMotion.cancel(outlet);
     showNotice(message, isError);
     const role = user?.role;
+    const requestedRole = managementRoleForRoute(hash);
     const authorized = role === 'OWNER' || role === 'ADMIN';
     backToLogin.hidden = role !== 'ADMIN';
     workspace.classList.toggle('is-admin', role === 'ADMIN');
@@ -856,7 +890,7 @@
         state('Web dành cho chủ sân và quản trị viên. Hãy dùng App Sportdi để đặt sân và xem lịch của bạn.'),
         managementButton('Đăng xuất', event => signOut(event, current)),
       );
-      else outlet.replaceChildren(managementSignIn(current));
+      else outlet.replaceChildren(managementSignIn(current, requestedRole));
       const homeLink = el('a', 'Về trang chủ', 'guest-booking-link');
       homeLink.href = '#hero';
       outlet.append(homeLink);
@@ -866,12 +900,13 @@
     }
     const selectedSport = addCourtRoutes.get(hash);
     const requestedSport = role === 'OWNER' ? selectedSport : undefined;
-    const ownerRoutes = [routes.facilities, routes.bookings, routes.customers];
     const route = role === 'ADMIN'
-      ? (hash === routes.overview || hash === '#quan-ly' ? routes.overview : routes.accounts)
-      : requestedSport ? routes.facilities : ownerRoutes.includes(hash) ? hash : routes.bookings;
+      ? (adminRoutes.includes(hash) ? hash : roleHomes.ADMIN)
+      : requestedSport ? routes.facilities : ownerRoutes.includes(hash) ? hash : roleHomes.OWNER;
     if (!requestedSport && hash !== route) history.replaceState(null, '', route);
-    if (selectedSport && role !== 'OWNER') showNotice('Chỉ tài khoản chủ sân được thêm sân.', true);
+    if (requestedRole && requestedRole !== role) {
+      showNotice(`Mục này dành cho ${roleNames[requestedRole]}. Tài khoản của bạn đang ở khu vực ${roleNames[role]}.`, true);
+    }
     for (const link of links) {
       if (link.getAttribute('href') === route) link.setAttribute('aria-current', 'page');
     }

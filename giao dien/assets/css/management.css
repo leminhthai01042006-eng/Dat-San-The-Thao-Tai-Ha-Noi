@@ -489,6 +489,45 @@ a { text-decoration: none; }
 }
 
 .management-guest-form p:empty { display: none; }
+.management-role-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.management-role-choices legend {
+  float: none;
+  margin-bottom: 4px;
+  color: var(--management-muted);
+  font-size: .9rem;
+  font-weight: 700;
+}
+.management-role-choices label {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--management-border);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.management-role-choices label:has(input:checked) {
+  border-color: var(--management-blue);
+  background: #edf4fc;
+}
+.management-role-choices input[type=radio] {
+  min-height: 0;
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  padding: 0;
+  accent-color: var(--management-blue);
+}
+.management-role-choices strong { display: block; color: var(--management-ink); }
+.management-role-choices small { display: block; font-weight: 400; }
+@media (max-width: 420px) {
+  .management-role-choices { grid-template-columns: 1fr; }
+}
 .guest-booking-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 19px; color: var(--management-blue) !important; }
 .management-button:is(a, span) { display: inline-flex; align-items: center; gap: 7px; }
 
