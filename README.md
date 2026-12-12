@@ -1,11 +1,25 @@
-# CourtPulse
+# Sportdi
 
-CourtPulse hỗ trợ tìm và đặt sân thể thao tại Hà Nội. Có ba khu vực theo vai trò: người chơi xem lịch của mình, chủ sân quản lý sân và duyệt đơn, quản trị viên quản lý tài khoản.
+Sportdi hỗ trợ quản lý và đặt sân thể thao tại Hà Nội. Web dành cho chủ sân và quản trị viên. Người chơi tìm sân, đặt sân và xem lịch trên App. Luồng Sportdi bỏ bước thanh toán online.
 
-## Chạy website trên Windows
+## Bàn giao Web Owner/Admin
 
-1. Khởi động MySQL và cấu hình backend theo phần bên dưới.
-2. Trong PowerShell, từ thư mục gốc của dự án chạy:
+Chủ sân quản lý cụm sân, sân con và khung giá, duyệt hoặc từ chối đơn từ App và tra cứu lịch đặt theo khách hàng. Quản trị viên kiểm duyệt tài khoản chủ sân và xem thống kê số sân, tài khoản và giá thuê.
+
+### Chuẩn bị bản chạy thử trên Windows
+
+Web trên `feature/web-owner` cần Core Booking để mục **Đơn đặt sân** và **Khách hàng** gọi được `GET /api/bookings/owner` theo quyền của chủ sân. Khi Core Booking còn ở [PR #12](https://github.com/leminhthai01042006-eng/Dat-San-The-Thao-Tai-Ha-Noi/pull/12), dùng một nhánh thử cục bộ từ bản sao sạch của repository. Trong PowerShell tại thư mục gốc dự án, chạy từng lệnh theo thứ tự:
+
+```powershell
+git fetch origin
+git switch -c test/web-owner-core origin/feature/web-owner
+git merge --no-edit origin/feature/core-booking
+```
+
+Giữ nhánh thử trên máy. Khi hai phần đã có trong nhánh tích hợp của nhóm, dùng nhánh tích hợp để chạy và kiểm thử.
+
+1. Dùng Node.js 22 trở lên và MySQL 8.4. Với cơ sở dữ liệu demo mới, nhập `csdl.sql` từ bản đã tích hợp Core Booking. Với cơ sở dữ liệu demo đã có schema cũ, sao lưu rồi áp dụng `backend/migrations/003_booking_no_payment.sql` theo [hợp đồng Core Booking](https://github.com/leminhthai01042006-eng/Dat-San-The-Thao-Tai-Ha-Noi/blob/feature/core-booking/docs/api-contract.md). Dùng mục [Chạy backend trên Windows](#chạy-backend-trên-windows) và hợp đồng Core Booking để cấu hình kết nối và quyền MySQL.
+2. Tạo `backend/.env` trên máy theo phần cấu hình backend. Từ thư mục gốc dự án, chạy:
 
    ```powershell
    Set-Location backend
@@ -13,7 +27,18 @@ CourtPulse hỗ trợ tìm và đặt sân thể thao tại Hà Nội. Có ba kh
    npm.cmd start
    ```
 
-3. Mở [CourtPulse](http://localhost:3000). Express phục vụ giao diện Arsha trong `giao dien`, font HarmonyOS Sans và API trên cùng cổng. Người chơi có thể tìm sân, đăng nhập, đặt và hủy lịch.
+3. Mở [API kiểm tra kết nối](http://localhost:3000/api/health) và xác nhận `{"status":"ok","database":"connected"}`. Sau đó mở [Web Sportdi](http://localhost:3000/#quan-ly). Express phục vụ giao diện và API trên cùng cổng. Dùng tài khoản `OWNER` đang hoạt động hoặc `ADMIN` do nhóm cấp trong cơ sở dữ liệu demo.
+
+### Kiểm thử bàn giao
+
+- **Chủ sân.** Mở **Cụm sân**, **Đơn đặt sân** và **Khách hàng**. Kiểm tra đơn tự xác nhận, đơn chờ duyệt, thao tác duyệt hoặc từ chối và dữ liệu chỉ thuộc các cụm sân của tài khoản đang đăng nhập.
+- **Quản trị viên.** Mở **Tổng quan** và **Tài khoản**. Kiểm tra số liệu, biểu đồ giá theo giờ và toàn thời gian, duyệt hoặc khóa/mở khóa tài khoản demo, rồi dùng **Về trang đăng nhập** để kiểm tra đăng xuất.
+- **Đã kiểm thử.** Web đã chạy trên Edge với Express và MySQL demo. Đơn dùng để thử Web được tạo qua API đặt sân. Đã kiểm tra các luồng quản lý sân, lọc đơn theo quyền, duyệt/từ chối, quản lý tài khoản và các biểu đồ quản trị.
+- **Còn chờ.** Tạo đơn từ App trên điện thoại, tải lại Web chủ sân rồi đối chiếu trạng thái trong lịch sử App sau khi chủ sân duyệt hoặc từ chối. Kiểm tra cả sân tự xác nhận và sân cần duyệt.
+
+## Ghi chép từ phiên bản CourtPulse
+
+Các phần mô tả giao diện người chơi, thanh toán và đối soát bên dưới là tài liệu lịch sử của CourtPulse. Hướng dẫn Web Sportdi hiện tại nằm trong mục [Bàn giao Web Owner/Admin](#bàn-giao-web-owneradmin).
 
 ## Hạng mục giao diện cho báo cáo (phiên bản React trước đây)
 
