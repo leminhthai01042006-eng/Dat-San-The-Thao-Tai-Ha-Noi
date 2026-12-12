@@ -58,6 +58,7 @@
     facilities:'#quan-ly/cum-san',
     bookings:'#quan-ly/don-dat',
     customers:'#quan-ly/khach-hang',
+    cashFlow:'#quan-ly/dong-tien',
     overview:'#quan-ly/tong-quan',
     accounts:'#quan-ly/tai-khoan',
   };
@@ -65,10 +66,12 @@
   const addCourtRoutes = new Map([...sportTiles].map(tile => [
     routes.facilities + '/them-san/' + tile.dataset.sport.toLowerCase(), tile.dataset.sport,
   ]));
+  const facilitySportRoutes = new Map([...addCourtRoutes].map(([route, code]) => [code, route]));
   const courtStates = {Available:'Đang nhận đặt', Maintenance:'Đang bảo trì', Inactive:'Tạm ngừng'};
   const accountStates = {Active:'Đang hoạt động', Locked:'Đã khóa', Inactive:'Chưa kích hoạt'};
   const roleNames = {OWNER:'Chủ sân', ADMIN:'Quản trị viên', USER:'Người chơi'};
-  const ownerRoutes = [routes.facilities, routes.bookings, routes.customers];
+  const ownerRoutes = [routes.facilities, routes.bookings, routes.customers, routes.cashFlow];
+  let cashFlowDays = '30';
   const adminRoutes = [routes.overview, routes.accounts];
   const roleHomes = {OWNER:routes.bookings, ADMIN:routes.overview};
   const ownerRegistrationRoute = '#quan-ly/dang-ky-chu-san';
@@ -198,10 +201,32 @@
     return field;
   }
 
-  function editFacility(facility) {
+  function editFacility(facility, sportOptions = [], requestedSport) {
     const isEdit = Boolean(facility);
     const row = facility ?? {};
+    let selectedSport = sportOptions.some(([code]) => code === requestedSport) ? requestedSport : '';
     saveForm(isEdit ? 'Sửa cụm sân' : 'Thêm cụm sân', form => {
+      if (!isEdit && sportOptions.length) {
+        const sports = el('fieldset', undefined, 'facility-sport-field');
+        const choices = el('div', undefined, 'facility-sport-choices');
+        const note = el('p', describeCourtSport(selectedSport));
+        note.setAttribute('role', 'status');
+        for (const [code, name] of sportOptions) {
+          const option = el('label');
+          const input = el('input', undefined, 'visually-hidden');
+          Object.assign(input, {type:'radio', name:'facility_sport', value:code, checked:code === selectedSport});
+          const check = el('i', undefined, 'bi bi-check-lg');
+          check.setAttribute('aria-hidden', 'true');
+          option.append(input, check, el('span', name));
+          choices.append(option);
+        }
+        choices.onchange = event => {
+          selectedSport = event.target.value;
+          note.textContent = describeCourtSport(selectedSport);
+        };
+        sports.append(el('legend', 'Chọn môn thể thao'), choices, note);
+        form.append(sports);
+      }
       const name = textField(form, 'Tên cụm sân', row.facility_name, 150);
       const address = textField(form, 'Địa chỉ', row.address, 255);
       const district = textField(form, 'Phường / khu vực', row.district, 100);
@@ -226,7 +251,10 @@
       });
     }, isEdit ? '/facilities/' + row.facility_id : '/facilities', isEdit ? 'PUT' : 'POST',
     isEdit ? 'Đã cập nhật cụm sân.' : 'Đã thêm cụm sân.', result => {
-      if (!isEdit) facilityId = String(result.facility_id);
+      if (!isEdit) {
+        facilityId = String(result.facility_id);
+        if (selectedSport) history.replaceState(null, '', facilitySportRoutes.get(selectedSport));
+      }
     });
   }
 
@@ -248,8 +276,12 @@
   async function facilitiesView(current, requestedSport) {
     const [facilities, sports] = await Promise.all([api('/facilities/mine'), api('/facilities/sports')]);
     if (current !== version) return;
+    const toolbar = el('div', undefined, 'management-toolbar management-actions management-facility-picker');
+    const sportNames = new Map(sports.map(row => [row.sport_code, row.name]));
+    const sportOptions = [...facilitySportRoutes.keys()]
+      .filter(code => sportNames.has(code)).map(code => [code, sportNames.get(code)]);
     function addFacilityButton() {
-      const add = managementButton('Thêm cụm sân', () => editFacility(), 'primary');
+      const add = managementButton('Thêm cụm sân', () => editFacility(undefined, sportOptions, requestedSport), 'primary');
       const plus = el('i', undefined, 'bi bi-plus-lg');
       plus.setAttribute('aria-hidden', 'true');
       add.prepend(plus);
@@ -260,20 +292,18 @@
       const empty = el('div', undefined, 'management-empty');
       const court = el('div', undefined, 'management-court-art');
       court.setAttribute('aria-hidden', 'true');
-      empty.append(court, el('h2', 'Bạn chưa có cụm sân'), el('p', requestedSport ?
-        'Thêm cụm sân để tiếp tục với môn thể thao bạn đã chọn.' :
-        'Tạo cụm sân đầu tiên để thêm sân, đặt giờ mở cửa và thiết lập giá thuê.'), addFacilityButton());
+      empty.append(court, el('h2', 'Bạn chưa có cụm sân'),
+        el('p', 'Tạo cụm sân đầu tiên để thêm sân, đặt giờ mở cửa và thiết lập giá thuê.'), addFacilityButton());
       outlet.replaceChildren(empty);
       return;
     }
-    const toolbar = el('div', undefined, 'management-toolbar management-facility-picker');
     const selected = facilities.find(row => String(row.facility_id) === facilityId);
-    const facility = requestedSport && Number(selected?.is_active) !== 1 ?
-      facilities.find(row => Number(row.is_active) === 1) || selected || facilities[0] :
-      selected || facilities[0];
+    const facility = selected || facilities.find(row => Number(row.is_active) === 1) || facilities[0];
     facilityId = String(facility.facility_id);
     const picker = select(facilities.map(row => [row.facility_id, row.facility_name]), facilityId);
-    labeledField(toolbar, 'Cụm sân', picker);
+    const facilityField = el('div');
+    labeledField(facilityField, 'Cụm sân', picker);
+    toolbar.prepend(facilityField);
     picker.onchange = () => { facilityId = picker.value; render(); };
     const summary = el('article', undefined, 'management-facility');
     const title = el('h2', facility.facility_name);
@@ -296,7 +326,6 @@
     const path = '/facilities/' + facilityId + '/courts';
     const courts = await api(path);
     if (current !== version) return;
-    const sportNames = new Map(sports.map(row => [row.sport_code, row.name]));
     function openCourt(sportCode) {
       createCourtPanel({
         selectedFacility:facilityId,
@@ -309,7 +338,7 @@
         },
       });
     }
-    const actions = group(managementButton('Thêm sân', () => openCourt(), 'primary'));
+    const actions = group(managementButton('Thêm sân', () => openCourt(requestedSport), 'primary'));
     outlet.append(sectionHeading('Sân trong cụm', actions));
     if (!courts.length) {
       outlet.append(state('Cụm sân này chưa có sân con.'));
@@ -341,10 +370,6 @@
       list.append(card);
     }
     outlet.append(list);
-    if (requestedSport) {
-      history.replaceState(null, '', routes.facilities);
-      openCourt(requestedSport);
-    }
   }
 
   function sectionHeading(title, actions) {
@@ -519,7 +544,8 @@
         const item = el('li', undefined, 'customer-row');
         const contact = el('div', undefined, 'customer-contact');
         const identity = el('div');
-        const initials = customer.name.split(/\s+/).filter(Boolean).slice(-2).map(part => Array.from(part)[0]).join('').toLocaleUpperCase('vi');
+        const nameParts = customer.name.replace(/\s*\([^)]*\)\s*$/u, '').match(/\p{L}[\p{L}\p{M}]*/gu) ?? [];
+        const initials = nameParts.slice(-2).map(part => Array.from(part.normalize('NFC'))[0]).join('').toLocaleUpperCase('vi') || '?';
         const avatar = el('span', initials, 'customer-avatar');
         avatar.setAttribute('aria-hidden', 'true');
         identity.append(el('strong', customer.name), el('p', customer.phone || 'Chưa có số điện thoại'));
@@ -586,14 +612,14 @@
     return observer;
   }
 
-  function overviewBreakdown(title, rows, total) {
+  function overviewBreakdown(title, rows, total, format) {
     const section = el('section', undefined, 'management-card management-overview-panel');
     section.append(el('h2', title));
     const list = el('ul', undefined, 'management-overview-breakdown');
     for (const [label, count] of rows) {
       const item = el('li');
       const caption = el('div');
-      caption.append(el('span', label), statNumber('strong', count));
+      caption.append(el('span', label), format ? el('strong', format(count)) : statNumber('strong', count));
       const bar = el('div', undefined, 'management-overview-bar');
       bar.setAttribute('aria-hidden', 'true');
       const fill = el('span');
@@ -606,6 +632,84 @@
     }
     section.append(rows.length ? list : state('Chưa có số liệu.'));
     return section;
+  }
+
+  async function cashFlowView(current) {
+    const controls = group();
+    const period = select([['7', '7 ngày'], ['30', '30 ngày'], ['90', '90 ngày']], cashFlowDays);
+    labeledField(controls, 'Kỳ báo cáo', period);
+    period.onchange = () => { cashFlowDays = period.value; render(); };
+    controls.append(managementButton('Làm mới', () => render()));
+    outlet.prepend(controls);
+
+    const [report, confirmed] = await Promise.all([
+      api('/bookings/revenue?days=' + cashFlowDays),
+      ownerBookings({status:'Confirmed'}),
+    ]);
+    if (current !== version) return;
+    const format = amount => money.format(amount);
+    const date = iso => iso.slice(0, 10).split('-').reverse().join('/');
+    const gross = report.transactions.reduce((sum, row) => sum + Number(row.gross), 0);
+    const refunds = report.transactions.reduce((sum, row) => sum + Number(row.refunded), 0);
+    const nowInVietnam = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+    const byCourt = new Map();
+    for (const booking of confirmed) {
+      if (booking.start_time.slice(0, 16) <= nowInVietnam) continue;
+      const key = String(booking.court_id);
+      const row = byCourt.get(key) ?? [booking.court_name + ' · ' + booking.facility_name, 0];
+      row[1] += Number(booking.court_rental_amount);
+      byCourt.set(key, row);
+    }
+    const courtAmounts = [...byCourt.values()].sort((a, b) => b[1] - a[1]);
+    const upcoming = courtAmounts.reduce((sum, [, amount]) => sum + amount, 0);
+    const metrics = el('dl', undefined, 'management-overview-metrics');
+    for (const [label, amount] of [
+      ['Tiền đã thu', gross], ['Tiền đã hoàn', refunds], ['Thu ròng', gross - refunds],
+      ['Giá thuê dự kiến sắp tới', upcoming],
+    ]) {
+      const metric = el('div', undefined, 'management-card management-overview-metric');
+      metric.append(el('dt', label), el('dd', format(amount)));
+      metrics.append(metric);
+    }
+
+    const daily = el('section', undefined, 'management-card cash-flow-daily');
+    daily.append(el('h2', 'Thu và hoàn tiền theo ngày'));
+    if (report.transactions.length) {
+      const legend = el('div', undefined, 'cash-flow-legend');
+      legend.append(el('span', 'Đã thu'), el('span', 'Đã hoàn'));
+      const plot = el('ul', undefined, 'cash-flow-plot');
+      const max = Math.max(1, ...report.transactions.flatMap(row => [Number(row.gross), Number(row.refunded)]));
+      for (const row of report.transactions) {
+        const item = el('li');
+        const bars = el('div', undefined, 'cash-flow-columns');
+        bars.setAttribute('aria-hidden', 'true');
+        for (const amount of [row.gross, row.refunded]) {
+          const bar = el('span');
+          bar.style.height = Number(amount) / max * 100 + '%';
+          bars.append(bar);
+        }
+        const label = date(row.day);
+        item.title = label + ' · Thu ' + format(row.gross) + ' · Hoàn ' + format(row.refunded);
+        item.append(bars, el('span', label.slice(0, 5)), el('span', item.title, 'visually-hidden'));
+        plot.append(item);
+      }
+      daily.append(legend, plot);
+    } else {
+      daily.append(state('Chưa có giao dịch thu hoặc hoàn tiền được ghi nhận trong kỳ.'));
+    }
+
+    const statusRows = report.bookings.map(row => [bookingStatus(row), Number(row.count)]);
+    const panels = el('div', undefined, 'management-overview-panels');
+    panels.append(
+      overviewBreakdown('Giá thuê dự kiến theo sân', courtAmounts, upcoming, format),
+      overviewBreakdown('Trạng thái đơn theo ngày chơi', statusRows, statusRows.reduce((sum, [, count]) => sum + count, 0)),
+    );
+    const note = 'Kỳ giao dịch từ ' + date(report.start) + ' đến hết hôm nay (giờ Việt Nam). Giá thuê dự kiến tính riêng cho các đơn đã xác nhận có giờ chơi sắp tới.';
+    outlet.replaceChildren(controls, el('p', note, 'cash-flow-note'), metrics, daily, panels);
+    if (confirmed.length === 100) {
+      outlet.append(el('p', 'Giá thuê dự kiến dựa trên tối đa 100 đơn đã xác nhận gần nhất.', 'cash-flow-note'));
+    }
+    overviewObserver = animateStatBlocks([...metrics.children, daily, ...panels.children]);
   }
 
   async function loadPriceGroups(items, read) {
@@ -1098,6 +1202,7 @@
     [routes.facilities]:['Cụm sân của tôi', 'Quản lý cụm sân, khung giờ cho thuê và trạng thái từng sân.', facilitiesView],
     [routes.bookings]:['Đơn đặt sân', 'Theo dõi lịch đặt, duyệt hoặc từ chối yêu cầu của người chơi.', bookingsView],
     [routes.customers]:['Khách hàng', 'Tìm người đã đặt sân và xem lịch đặt tại các cụm sân của bạn.', customersView],
+    [routes.cashFlow]:['Quản lý dòng tiền', 'Theo dõi tiền thu, tiền hoàn và giá thuê dự kiến của các sân bạn quản lý.', cashFlowView],
     [routes.overview]:['Tổng quan quản trị', 'Theo dõi tài khoản chủ sân và số sân trên Sportdi.', overviewView],
     [routes.accounts]:['Quản lý tài khoản', 'Kiểm duyệt chủ sân và quản lý quyền truy cập tài khoản.', accountsView],
   };

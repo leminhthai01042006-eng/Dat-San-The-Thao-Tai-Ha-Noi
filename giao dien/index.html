@@ -10,11 +10,11 @@
   <!-- Adapted from Arsha by BootstrapMade. https://bootstrapmade.com/arsha-free-bootstrap-html-template-corporate/ -->
   <link rel="stylesheet" href="/assets/css/main.css">
   <link rel="stylesheet" href="/assets/css/courtpulse.css?v=admin-chart">
-  <link rel="stylesheet" href="/assets/css/management.css?v=light-workspace">
+  <link rel="stylesheet" href="/assets/css/management.css?v=owner-cash-flow">
   <script src="/assets/vendor/motion/motion-mini.min.js" defer></script>
   <script src="/assets/js/sportdi-motion.js" defer></script>
-  <script src="/assets/js/courtpulse.js?v=admin-chart" defer></script>
-  <script src="/assets/js/management.js?v=light-workspace" defer></script>
+  <script src="/assets/js/courtpulse.js?v=facility-sport" defer></script>
+  <script src="/assets/js/management.js?v=owner-cash-flow" defer></script>
 </head>
 <body>
 <section id="management" class="management" aria-labelledby="management-heading" hidden>
@@ -31,6 +31,7 @@
         <a href="#quan-ly/cum-san" data-management-role="OWNER" hidden><i class="bi bi-grid" aria-hidden="true"></i> Cụm sân</a>
         <a href="#quan-ly/don-dat" data-management-role="OWNER" hidden><i class="bi bi-calendar-check" aria-hidden="true"></i> Đơn đặt sân</a>
         <a href="#quan-ly/khach-hang" data-management-role="OWNER" hidden><i class="bi bi-people" aria-hidden="true"></i> Khách hàng</a>
+        <a href="#quan-ly/dong-tien" data-management-role="OWNER" hidden><i class="bi bi-wallet2" aria-hidden="true"></i> Quản lý dòng tiền</a>
         <a href="#quan-ly/tong-quan" data-management-role="ADMIN" hidden><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Tổng quan</a>
         <a href="#quan-ly/tai-khoan" data-management-role="ADMIN" hidden><i class="bi bi-people" aria-hidden="true"></i> Tài khoản</a>
       </nav>
@@ -78,7 +79,7 @@
       <div class="cover-feature" id="cover-default-copy">
         <h1>QUẢN LÝ SÂN THỂ THAO<br><em>CHO CHỦ SÂN VÀ ADMIN</em></h1>
         <p class="intro">Chủ sân thiết lập cụm sân, xử lý đơn từ App Sportdi và xem lịch đặt của khách. Quản trị viên duyệt và quản lý tài khoản chủ sân.</p>
-        <a class="jump" href="#quan-ly">Đăng nhập quản lý <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+        <a class="jump" id="hero-login" href="#quan-ly" hidden>Đăng nhập quản lý <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
       </div>
       <div class="cover-feature" id="cover-tech-copy" inert>
         <p class="location"><i class="bi bi-geo-alt-fill"></i> HÀ NỘI, VIỆT NAM</p>
@@ -279,7 +280,7 @@
   <div class="container">
     <div class="section-title">
       <h2 id="booking-sports-title">THÊM SÂN THEO MÔN</h2>
-      <p>Chọn một môn để mở biểu mẫu thêm sân với môn đó đã được điền sẵn.</p>
+      <p>Chọn một môn để vào khu quản lý, tạo cụm sân hoặc thêm sân theo môn đó.</p>
     </div>
     <div class="sport-grid">
       <button type="button" class="sport badminton" data-sport="BADMINTON" aria-label="Thêm sân Cầu lông">

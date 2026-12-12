@@ -213,6 +213,46 @@ a { text-decoration: none; }
 .management-overview-breakdown li > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
 .management-overview-bar { height: 8px; margin-top: 6px; overflow: hidden; border-radius: 5px; background: #e5edf6; }
 .management-overview-bar span { display: block; height: 100%; border-radius: inherit; background: #327bc4; }
+.management .cash-flow-note { margin: 12px 0 18px; }
+.cash-flow-daily { margin-bottom: 20px; }
+.cash-flow-daily h2 { margin-bottom: 12px; }
+.cash-flow-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.cash-flow-legend span::before {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: #246cbb;
+  content: '';
+}
+.cash-flow-legend span:nth-child(2)::before { background: #b85d29; }
+.cash-flow-plot {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+.cash-flow-plot li { flex: 1 0 46px; text-align: center; font-size: .8rem; }
+.cash-flow-columns {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px;
+  height: 136px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--management-border);
+  background: repeating-linear-gradient(to top, transparent 0 32px, #edf2f7 33px 34px);
+}
+.cash-flow-columns span { width: 12px; border-radius: 4px 4px 0 0; background: #246cbb; }
+.cash-flow-columns span:nth-child(2) { background: #b85d29; }
 .management .management-price-section { margin-top: 28px; padding: 0; background: transparent; }
 .management-price-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
 .management-price-section > .management-price-controls { margin-top: 14px; }
@@ -750,6 +790,42 @@ a { text-decoration: none; }
   padding: 10px;
 }
 #panel fieldset legend { float: none; width: auto; padding-inline: 4px; font-size: 1rem; }
+.facility-sport-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#panel .facility-sport-choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  min-height: 44px;
+  border: 1px solid #d0dce9;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.facility-sport-choices i {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1px solid #97abc3;
+  border-radius: 4px;
+  color: transparent;
+}
+#panel .facility-sport-choices label:has(input:checked) {
+  border-color: var(--management-blue);
+  background: #edf5ff;
+}
+.facility-sport-choices input:checked + i {
+  background: var(--management-blue);
+  border-color: var(--management-blue);
+  color: white;
+}
+.facility-sport-choices label:has(input:focus-visible) { outline: 2px solid var(--management-blue); }
+.facility-sport-field p { margin: 8px 0 0; }
+.facility-sport-field p:empty { display: none; }
 #panel .rental-days { display: flex; gap: 6px 12px; flex-wrap: wrap; }
 
 @media (max-width: 740px) {

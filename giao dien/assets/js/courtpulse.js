@@ -276,6 +276,7 @@ panel.addEventListener('close', () => {
 });
 function setUser(value, {refreshChart = true} = {}) {
   user = value;
+  byId('hero-login').hidden = Boolean(user);
   account.querySelector('span').textContent = ['OWNER', 'ADMIN'].includes(user?.role) ? 'Vào khu quản lý' : 'Đăng nhập quản lý';
   if (refreshChart) loadOwnerAccounts();
   document.dispatchEvent(new Event('sportdi:session'));
@@ -293,7 +294,7 @@ function authFields() {
   return form;
 }
 
-const initialSession = api('/auth/me').then(setUser).catch(()=>{});
+const initialSession = api('/auth/me').then(setUser).catch(() => setUser(null));
 const bookingStates = {
   Pending:'Chờ chủ sân duyệt', Confirmed:'Đã xác nhận', Cancelled:'Đã hủy',
   Expired:'Hết hạn giữ chỗ', Completed:'Hoàn thành',
@@ -340,6 +341,17 @@ function slotInputs(parent, row = {}) {
     price_per_hour:Number(rate.value),days_of_week_mask:checks.reduce((m,c,i)=>m | (c.checked ? 1 << i : 0),0)})};
 }
 
+const courtSportDescriptions = {
+  BADMINTON:'Cầu lông dùng vợt nhẹ và quả cầu, có thể chơi đơn hoặc đôi.',
+  TABLE_TENNIS:'Bóng bàn chơi trên bàn có lưới, dùng vợt và bóng nhựa, có thể chơi đơn hoặc đôi.',
+  PICKLEBALL:'Pickleball dùng vợt mặt cứng và bóng nhựa có lỗ, có thể chơi đơn hoặc đôi.',
+  TENNIS:'Tennis dùng vợt căng dây và bóng nỉ, có thể chơi đơn hoặc đôi.',
+};
+
+function describeCourtSport(code) {
+  return courtSportDescriptions[code] ?? '';
+}
+
 async function createCourtPanel({selectedFacility, sportCode, onCreated} = {}) {
   openPanel('Thêm sân');
   const version = panelVersion;
@@ -368,6 +380,11 @@ async function createCourtPanel({selectedFacility, sportCode, onCreated} = {}) {
       }
     }
     sport.required = true;
+    const sportNote = el('p');
+    const updateSportNote = () => { sportNote.textContent = describeCourtSport(sport.value); };
+    sport.addEventListener('change', updateSportNote);
+    updateSportNote();
+    form.append(sportNote);
     const name = inputField(form,'Tên sân','text','');
     name.maxLength = 120;
     const image = inputField(form,'URL ảnh sân (không bắt buộc)','url','');
