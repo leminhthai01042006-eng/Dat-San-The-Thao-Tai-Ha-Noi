@@ -25,6 +25,8 @@
   const ownerRoutes = [routes.facilities, routes.bookings, routes.customers];
   const adminRoutes = [routes.overview, routes.accounts];
   const roleHomes = {OWNER:routes.bookings, ADMIN:routes.overview};
+  const ownerRegistrationRoute = '#quan-ly/dang-ky-chu-san';
+  const ownerRegistrationApi = '/admin/owner-registration';
   const bookingFilters = {Pending:'Đơn chờ xử lý', Confirmed:'Đã xác nhận', Cancelled:'Đã hủy hoặc từ chối', Expired:'Hết hạn', Completed:'Hoàn thành'};
   const dateFormat = new Intl.DateTimeFormat('vi-VN', {
     timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short', timeStyle:'short',
@@ -762,6 +764,86 @@
     if (adminRoutes.includes(hash)) return 'ADMIN';
   }
 
+  function ownerVerificationForm(current, email, challengeId) {
+    const form = el('form', undefined, 'management-guest-form');
+    const code = textField(form, 'Mã xác thực (8 chữ số)', '', 8);
+    Object.assign(code, {name:'code', inputMode:'numeric', autocomplete:'one-time-code', pattern:'[0-9]{8}'});
+    const name = textField(form, 'Họ và tên', '', 120);
+    Object.assign(name, {name:'full_name', autocomplete:'name'});
+    const phone = textField(form, 'Số điện thoại', '', 13, 'tel');
+    Object.assign(phone, {name:'phone', autocomplete:'tel', pattern:'(?:0|\\+84)[35789][0-9]{8}'});
+    const password = textField(form, 'Mật khẩu', '', 72, 'password');
+    Object.assign(password, {name:'password', autocomplete:'new-password', minLength:8});
+    const submit = el('button', 'Hoàn tất đăng ký', 'management-button is-primary');
+    submit.type = 'submit';
+    const resend = managementButton('Gửi lại mã', async () => {
+      submit.disabled = resend.disabled = true;
+      showNotice('');
+      try {
+        const result = await api(ownerRegistrationApi, {email});
+        if (current !== version) return;
+        challengeId = result.challenge_id;
+        code.value = '';
+        showNotice(result.message);
+        code.focus();
+      } catch (error) {
+        if (current === version) showNotice(error.message, true);
+      } finally {
+        submit.disabled = resend.disabled = false;
+      }
+    });
+    form.append(submit, group(resend, managementButton('Đổi email', () => render(true))));
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = resend.disabled = true;
+      showNotice('');
+      try {
+        const fields = Object.fromEntries(new FormData(form));
+        const result = await api(ownerRegistrationApi + '/verify', {...fields, challenge_id:challengeId});
+        if (current !== version) return;
+        description.textContent = '';
+        const resultMessage = state(result.message);
+        resultMessage.tabIndex = -1;
+        form.replaceWith(resultMessage);
+        resultMessage.focus();
+      } catch (error) {
+        if (current === version) showNotice(error.message, true);
+      } finally {
+        submit.disabled = resend.disabled = false;
+      }
+    };
+    return form;
+  }
+
+  function ownerRegistrationForm(current) {
+    const form = el('form', undefined, 'management-guest-form');
+    const email = textField(form, 'Email nhận mã xác thực', '', 150, 'email');
+    Object.assign(email, {name:'email', autocomplete:'email'});
+    const submit = el('button', 'Gửi mã xác thực', 'management-button is-primary');
+    submit.type = 'submit';
+    form.append(submit);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      showNotice('');
+      try {
+        const address = email.value.trim().toLowerCase();
+        const result = await api(ownerRegistrationApi, {email:address});
+        if (current !== version) return;
+        const verify = ownerVerificationForm(current, address, result.challenge_id);
+        description.textContent = `Nhập mã 8 chữ số đã gửi đến ${address} rồi điền thông tin đăng ký.`;
+        showNotice(result.message);
+        form.replaceWith(verify);
+        verify.elements.code.focus();
+      } catch (error) {
+        if (current === version) showNotice(error.status === 404 ? 'Máy chủ chưa hỗ trợ đăng ký chủ sân.' : error.message, true);
+      } finally {
+        submit.disabled = false;
+      }
+    };
+    return form;
+  }
+
   function managementSignIn(current, requestedRole) {
     const form = authFields();
     form.className = 'management-guest-form';
@@ -782,7 +864,11 @@
     form.prepend(choices);
     const submit = el('button', 'Đăng nhập', 'management-button is-primary');
     submit.type = 'submit';
-    form.append(submit);
+    const register = el('a', 'Đăng ký tài khoản chủ sân', 'management-guest-link');
+    register.href = ownerRegistrationRoute;
+    register.hidden = requestedRole === 'ADMIN';
+    choices.onchange = event => { register.hidden = event.target.value === 'ADMIN'; };
+    form.append(submit, register);
     form.onsubmit = async event => {
       event.preventDefault();
       submit.disabled = true;
@@ -865,6 +951,23 @@
     sportdiMotion.cancel(landingCover);
     sportdiMotion.cancel(outlet);
     showNotice(message, isError);
+    const oldVerificationLink = hash.split('?')[0] === '#quan-ly/xac-thuc-chu-san';
+    if (hash === ownerRegistrationRoute || oldVerificationLink) {
+      if (oldVerificationLink) {
+        history.replaceState(null, '', ownerRegistrationRoute);
+        showNotice('Sportdi đã chuyển sang xác thực bằng mã. Hãy nhập email để nhận mã mới.');
+      }
+      workspace.classList.add('is-guest');
+      workspace.classList.remove('is-admin');
+      heading.textContent = 'Đăng ký tài khoản chủ sân';
+      description.textContent = 'Nhập email của bạn để nhận mã xác thực 8 chữ số.';
+      const back = el('a', 'Về đăng nhập chủ sân', 'guest-booking-link');
+      back.href = routes.facilities;
+      outlet.replaceChildren(ownerRegistrationForm(current), back);
+      if (focusHeading) heading.focus();
+      animateScreen(ownerRegistrationRoute, outlet);
+      return;
+    }
     const role = user?.role;
     const requestedRole = managementRoleForRoute(hash);
     const authorized = role === 'OWNER' || role === 'ADMIN';

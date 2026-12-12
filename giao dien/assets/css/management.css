@@ -489,6 +489,7 @@ a { text-decoration: none; }
 }
 
 .management-guest-form p:empty { display: none; }
+.management .management-guest-link { color: var(--management-blue); text-align: center; text-decoration: underline; }
 .management-role-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

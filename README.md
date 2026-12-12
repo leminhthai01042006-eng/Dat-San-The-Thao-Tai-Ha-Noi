@@ -36,6 +36,46 @@ Giữ nhánh thử trên máy. Khi hai phần đã có trong nhánh tích hợp 
 - **Đã kiểm thử.** Web đã chạy trên Edge với Express và MySQL demo. Đơn dùng để thử Web được tạo qua API đặt sân. Đã kiểm tra các luồng quản lý sân, lọc đơn theo quyền, duyệt/từ chối, quản lý tài khoản và các biểu đồ quản trị.
 - **Còn chờ.** Tạo đơn từ App trên điện thoại, tải lại Web chủ sân rồi đối chiếu trạng thái trong lịch sử App sau khi chủ sân duyệt hoặc từ chối. Kiểm tra cả sân tự xác nhận và sân cần duyệt.
 
+### Bật đăng ký chủ sân qua email
+
+Thêm các biến sau vào `backend/.env` và khởi động lại Express. Điền địa chỉ gửi đã xác minh và API key của Resend.
+
+```dotenv
+SPORTDI_OWNER_EMAIL_FROM=Sportdi <dangky@TEN_MIEN_DA_XAC_MINH>
+SPORTDI_RESEND_API_KEY=THAY_BANG_KHOA_GUI_EMAIL
+```
+
+Nếu nhóm chưa có tên miền gửi cho Resend, có thể dùng Gmail SMTP để chạy thử. Thêm các biến dưới đây và khởi động lại Express. Dùng email Gmail gửi thư và mật khẩu ứng dụng Google của tài khoản đó. Mật khẩu ứng dụng cần tài khoản bật xác minh hai bước.
+
+```dotenv
+SPORTDI_OWNER_EMAIL_PROVIDER=gmail
+SPORTDI_OWNER_GMAIL_USER=GMAIL_GUI_THU
+SPORTDI_OWNER_GMAIL_APP_PASSWORD=MAT_KHAU_UNG_DUNG_GOOGLE
+```
+
+Để quay lại Resend, đặt `SPORTDI_OWNER_EMAIL_PROVIDER=resend` hoặc bỏ dòng này. Email chứa mã xác thực. Người dùng nhập mã ngay trên trang Web đã mở.
+
+Tài khoản MySQL của backend cần quyền `INSERT` trên hai cột `role` và `status` của `sports_court_booking.USERS`, ngoài các cột đăng ký đã cấp trong mục **Quyền MySQL**. Ví dụ áp dụng cho tài khoản cục bộ trong README:
+
+```sql
+GRANT INSERT (role, status) ON sports_court_booking.USERS TO 'courtpulse_app'@'localhost';
+```
+
+Trên trang đăng nhập, chọn **Chủ sân → Đăng ký tài khoản chủ sân**, nhập email rồi điền mã 8 chữ số, họ tên, số điện thoại và mật khẩu ngay trên trang. Sau khi hoàn tất, tài khoản xuất hiện trong **Tài khoản → Chủ sân chờ duyệt**. Chủ sân đăng nhập được sau khi Admin duyệt. Mã dùng một lần, hết hạn sau 15 phút hoặc sau 5 lần nhập sai. Người dùng có thể yêu cầu mã mới sau 60 giây. Các yêu cầu đang chờ được giữ trong bộ nhớ của tiến trình Express. Sau khi khởi động lại hoặc đổi tiến trình, yêu cầu mã mới.
+
+Luồng này xác thực quyền truy cập email. Số điện thoại dùng làm thông tin liên hệ. API đăng ký người chơi của App tiếp tục dùng `/api/auth/register`.
+
+Để quản trị viên nhận email khi có hồ sơ chủ sân mới, thêm vào `backend/.env`:
+
+```dotenv
+SPORTDI_OWNER_ADMIN_EMAIL=EMAIL_NHAN_THONG_BAO
+SPORTDI_OWNER_ADMIN_URL=http://localhost:3000
+```
+
+Email thông báo chỉ gửi sau khi xác thực mã và lưu thành công tài khoản chờ duyệt. `SPORTDI_OWNER_ADMIN_URL` là địa chỉ khu quản lý mà quản trị viên truy cập được. Có thể bỏ biến URL để thư chỉ hướng dẫn đến mục **Tài khoản → Chủ sân chờ duyệt**. Nếu gửi thư lỗi, hồ sơ vẫn có trong danh sách này. Thông báo dùng cùng cấu hình Gmail hoặc Resend với mã xác thực.
+
+Khi quản trị viên duyệt thành công, Sportdi gửi email cho chủ sân ở địa chỉ đăng ký để báo có thể đăng nhập. Có thể đặt `SPORTDI_OWNER_LOGIN_URL` thành địa chỉ Web nơi chủ sân thực sự đăng nhập được. Nếu chưa cấu hình URL, thư hướng dẫn chủ sân mở khu đăng nhập quản lý trên Web. Trạng thái đã duyệt vẫn được lưu nếu dịch vụ gửi email gặp lỗi.
+
 ## Ghi chép từ phiên bản CourtPulse
 
 Các phần mô tả giao diện người chơi, thanh toán và đối soát bên dưới là tài liệu lịch sử của CourtPulse. Hướng dẫn Web Sportdi hiện tại nằm trong mục [Bàn giao Web Owner/Admin](#bàn-giao-web-owneradmin).
