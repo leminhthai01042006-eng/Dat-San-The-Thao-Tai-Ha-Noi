@@ -7,6 +7,51 @@
   const outlet = byId('management-view');
   const landingCover = byId('hero');
   const backToLogin = byId('management-back-to-login');
+  const trail = byId('management-guest-trail').getContext('2d');
+  if (trail) {
+    trail.strokeStyle = '#fff';
+    trail.lineWidth = 3;
+    trail.lineCap = 'round';
+    trail.setLineDash([25, 18]);
+    trail.beginPath();
+    trail.moveTo(8, 454);
+    trail.bezierCurveTo(104, 362, 180, 458, 260, 366);
+    trail.bezierCurveTo(426, 174, 563, 306, 632, 225);
+    trail.bezierCurveTo(731, 87, 782, 69, 913, 55);
+    trail.quadraticCurveTo(937, 49, 955, 9);
+    trail.stroke();
+  }
+  const guestContent = heading.parentElement;
+  const glowPointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const glowControls = 'button:enabled, .guest-booking-link, input:not([type=radio]):enabled, .management-role-choices label';
+  let glowingControl;
+  let glowingForm;
+
+  function updateGuestGlow(previous, target, event) {
+    if (previous !== target) previous?.removeAttribute('data-guest-glow');
+    if (!target) return;
+    const bounds = target.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+    target.style.setProperty('--guest-glow-x', `${x * 100}%`);
+    target.style.setProperty('--guest-glow-y', `${event.clientY - bounds.top}px`);
+    target.style.setProperty('--guest-glow-hue', `${211 + 270 * x}`);
+    target.setAttribute('data-guest-glow', '');
+    return target;
+  }
+
+  function clearGuestGlow() {
+    glowingControl = updateGuestGlow(glowingControl);
+    glowingForm = updateGuestGlow(glowingForm);
+  }
+
+  guestContent.addEventListener('pointermove', event => {
+    if (!workspace.classList.contains('is-guest') || !glowPointer.matches || event.pointerType === 'touch') return;
+    glowingControl = updateGuestGlow(glowingControl, event.target.closest(glowControls), event);
+    glowingForm = updateGuestGlow(glowingForm, event.target.closest('.management-guest-form'), event);
+  });
+  guestContent.addEventListener('pointerleave', clearGuestGlow);
+  glowPointer.addEventListener('change', clearGuestGlow);
+
   const links = workspace.querySelectorAll('[data-management-role]');
   const routes = {
     facilities:'#quan-ly/cum-san',
@@ -846,29 +891,26 @@
 
   function managementSignIn(current, requestedRole) {
     const form = authFields();
-    form.className = 'management-guest-form';
+    form.className = 'management-guest-form management-login-form';
+    for (const label of form.querySelectorAll('label')) {
+      const input = label.querySelector('input');
+      input.placeholder = label.textContent;
+      const title = el('span', label.textContent, 'visually-hidden');
+      label.replaceChildren(title, input);
+    }
     const choices = el('fieldset', undefined, 'management-role-choices');
-    choices.append(el('legend', 'Khu vực đăng nhập'));
-    for (const [role, description] of [
-      ['OWNER', 'Cụm sân, đơn đặt và khách hàng'],
-      ['ADMIN', 'Tổng quan và quản lý tài khoản'],
-    ]) {
+    const options = el('div', undefined, 'management-role-options');
+    choices.append(el('legend', 'Chọn vai trò đăng nhập'), options);
+    for (const role of ['ADMIN', 'OWNER']) {
       const option = el('label');
       const radio = el('input');
-      Object.assign(radio, {type:'radio', name:'management_role', value:role, checked:role === requestedRole, required:true});
-      const text = el('span');
-      text.append(el('strong', roleNames[role]), el('small', description));
-      option.append(radio, text);
-      choices.append(option);
+      Object.assign(radio, {type:'radio', name:'management_role', value:role, required:true});
+      option.append(radio, el('span', roleNames[role]));
+      options.append(option);
     }
-    form.prepend(choices);
     const submit = el('button', 'Đăng nhập', 'management-button is-primary');
     submit.type = 'submit';
-    const register = el('a', 'Đăng ký tài khoản chủ sân', 'management-guest-link');
-    register.href = ownerRegistrationRoute;
-    register.hidden = requestedRole === 'ADMIN';
-    choices.onchange = event => { register.hidden = event.target.value === 'ADMIN'; };
-    form.append(submit, register);
+    form.append(choices, submit);
     form.onsubmit = async event => {
       event.preventDefault();
       submit.disabled = true;
@@ -986,15 +1028,24 @@
         managementButton('Đăng xuất', event => signOut(event, current)));
     }
     if (!authorized) {
-      heading.textContent = 'Đăng nhập quản lý';
-      description.textContent = 'Dành cho chủ sân và quản trị viên Sportdi.';
+      heading.textContent = 'Đăng nhập';
+      description.textContent = '';
       if (!ready) outlet.replaceChildren(state('Đang kiểm tra phiên đăng nhập…'));
       else if (user) outlet.replaceChildren(
         state('Web dành cho chủ sân và quản trị viên. Hãy dùng App Sportdi để đặt sân và xem lịch của bạn.'),
         managementButton('Đăng xuất', event => signOut(event, current)),
       );
-      else outlet.replaceChildren(managementSignIn(current, requestedRole));
-      const homeLink = el('a', 'Về trang chủ', 'guest-booking-link');
+      else {
+        const register = el('a', 'Đăng ký ngay', 'management-guest-link');
+        register.href = ownerRegistrationRoute;
+        register.setAttribute('aria-label', 'Đăng ký tài khoản chủ sân');
+        description.append('Bạn chưa có tài khoản? ', register);
+        outlet.replaceChildren(managementSignIn(current, requestedRole));
+      }
+      const homeLink = el('a', 'Quay về trang chủ', 'guest-booking-link');
+      const arrow = el('i', undefined, 'bi bi-arrow-right');
+      arrow.setAttribute('aria-hidden', 'true');
+      homeLink.append(arrow);
       homeLink.href = '#hero';
       outlet.append(homeLink);
       if (focusHeading) heading.focus();
