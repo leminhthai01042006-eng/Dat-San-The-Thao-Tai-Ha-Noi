@@ -26,14 +26,17 @@
 --   6. Job dọn đơn hết hạn dùng fn_now_vn() thay NOW().
 --
 -- CHUYỂN TRẠNG THÁI BOOKING (trigger chặn mọi cặp khác):
---   Pending      -> Deposit_Paid | Fully_Paid | Cancelled | Expired (chỉ khi đã quá hold_expires_at)
+--   Pending      -> Confirmed | Deposit_Paid | Fully_Paid | Cancelled | Expired (chỉ khi đã quá hold_expires_at)
+--   Confirmed    -> Deposit_Paid | Fully_Paid | Completed | Cancelled (không bao giờ tự hết hạn)
 --   Deposit_Paid -> Fully_Paid | Completed | Cancelled
 --   Fully_Paid   -> Completed | Cancelled
---   Cancelled / Expired -> Pending (khôi phục, được cấp hạn giữ chỗ mới)
---   Completed    -> (không chuyển đi đâu; chỉ khi đã đến giờ và thanh toán đủ)
---   approval_status theo dõi xác nhận riêng: sân thường tự Confirmed; sân cần duyệt bắt đầu Pending.
---   Quản lý cụm sân hiện tại (@app_user_id) có thể xác nhận hoặc từ chối đơn còn hạn.
---   Khi từ chối, cập nhật approval_status = 'Rejected' và status = 'Cancelled' trong cùng câu UPDATE.
+--   Cancelled / Expired -> Pending | Confirmed (khôi phục theo cấu hình requires_approval của sân)
+--   Completed    -> (không chuyển đi đâu; chỉ khi đã đến giờ)
+--   Sân thường (requires_approval=0): tạo mới tự vào status='Confirmed', approval_status='Confirmed', hold_expires_at=NULL.
+--   Sân cần duyệt (requires_approval=1): tạo mới vào status='Pending', approval_status='Pending', hold_expires_at=+10 phút.
+--   Quản lý cụm sân hiện tại (@app_user_id) có thể xác nhận hoặc từ chối đơn còn hạn:
+--     - Duyệt: cập nhật approval_status='Confirmed' và status='Confirmed' (trigger tự xóa hold_expires_at=NULL).
+--     - Từ chối: cập nhật approval_status='Rejected' và status='Cancelled' kèm cancel_reason trong cùng câu UPDATE.
 
 SET NAMES utf8mb4;
 SET time_zone = '+07:00';
@@ -272,11 +275,11 @@ CREATE TABLE `BOOKINGS` (
   `overpaid_amount` DECIMAL(12, 2) GENERATED ALWAYS AS (
     GREATEST((`paid_amount` - `refunded_amount`) - (`court_rental_amount` + `addons_amount` - `discount_amount`), 0.00)
   ) STORED,
-  `status` ENUM('Pending', 'Deposit_Paid', 'Fully_Paid', 'Completed', 'Cancelled', 'Expired') NOT NULL DEFAULT 'Pending',
+  `status` ENUM('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid', 'Completed', 'Cancelled', 'Expired') NOT NULL DEFAULT 'Pending',
   `approval_status` ENUM('Pending', 'Confirmed', 'Rejected') NOT NULL DEFAULT 'Confirmed',
-  `hold_expires_at` DATETIME DEFAULT NULL COMMENT 'Hạn giữ chỗ (giờ VN): bắt buộc với Pending, tự NULL khi đã thanh toán/hoàn thành',
+  `hold_expires_at` DATETIME DEFAULT NULL COMMENT 'Hạn giữ chỗ (giờ VN): bắt buộc với Pending, tự NULL khi đã xác nhận/thanh toán/hoàn thành',
   `is_active_slot` TINYINT(1) GENERATED ALWAYS AS (
-    CASE WHEN `status` IN ('Pending', 'Deposit_Paid', 'Fully_Paid', 'Completed') THEN 1 ELSE 0 END
+    CASE WHEN `status` IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid', 'Completed') THEN 1 ELSE 0 END
   ) STORED,
   `cancel_reason` VARCHAR(255) DEFAULT NULL,
   `version` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Optimistic Locking version',
@@ -315,7 +318,7 @@ CREATE TABLE `BOOKINGS` (
   CONSTRAINT `chk_bookings_discount` CHECK (`discount_amount` <= `court_rental_amount` + `addons_amount`),
   CONSTRAINT `chk_bookings_pending_hold` CHECK (`status` <> 'Pending' OR `hold_expires_at` IS NOT NULL),
   CONSTRAINT `chk_bookings_hold_cleared` CHECK (
-    `status` NOT IN ('Deposit_Paid', 'Fully_Paid', 'Completed') OR `hold_expires_at` IS NULL
+    `status` NOT IN ('Confirmed', 'Deposit_Paid', 'Fully_Paid', 'Completed') OR `hold_expires_at` IS NULL
   ),
   CONSTRAINT `chk_bookings_cancel_reason` CHECK (
     `status` <> 'Cancelled' OR (`cancel_reason` IS NOT NULL AND TRIM(`cancel_reason`) <> '')
@@ -817,9 +820,9 @@ BEGIN
       SET MESSAGE_TEXT = 'INVALID_TIME_RANGE: end_time phải lớn hơn start_time.';
   END IF;
 
-  IF NEW.`status` NOT IN ('Pending', 'Deposit_Paid', 'Fully_Paid') THEN
+  IF NEW.`status` NOT IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid') THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'INVALID_INITIAL_STATUS: Đơn mới chỉ được tạo với Pending, Deposit_Paid hoặc Fully_Paid.';
+      SET MESSAGE_TEXT = 'INVALID_INITIAL_STATUS: Đơn mới chỉ được tạo với Pending, Confirmed, Deposit_Paid hoặc Fully_Paid.';
   END IF;
 
   IF NEW.`paid_amount` <> 0 OR NEW.`refunded_amount` <> 0 OR NEW.`addons_amount` <> 0 THEN
@@ -833,23 +836,6 @@ BEGIN
       SET MESSAGE_TEXT = 'FUNDING_REQUIRED: Số tiền đã thanh toán chưa đủ để tạo đơn ở trạng thái này.';
   END IF;
 
-  IF NEW.`status` = 'Pending' THEN
-    IF NEW.`end_time` <= fn_now_vn() THEN
-      SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'BOOKING_IN_PAST: Không thể giữ chỗ cho khung giờ đã kết thúc.';
-    END IF;
-
-    IF NEW.`hold_expires_at` IS NULL THEN
-      SET NEW.`hold_expires_at` = DATE_ADD(fn_now_vn(), INTERVAL 10 MINUTE);
-    ELSEIF NEW.`hold_expires_at` <= fn_now_vn()
-           OR NEW.`hold_expires_at` > DATE_ADD(fn_now_vn(), INTERVAL 30 MINUTE) THEN
-      SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'HOLD_INVALID: hold_expires_at phải nằm trong khoảng (bây giờ, bây giờ + 30 phút].';
-    END IF;
-  ELSE
-    SET NEW.`hold_expires_at` = NULL;
-  END IF;
-
   CALL `sp_calc_booking_date`(NEW.`facility_id`, NEW.`start_time`, v_booking_date);
   SET NEW.`booking_date` = v_booking_date;
 
@@ -859,14 +845,6 @@ BEGIN
 
   CALL `sp_lock_court_days`(NEW.`court_id`, NEW.`start_time`, NEW.`end_time`);
 
-  SELECT COALESCE(MAX(`requires_approval`), FALSE) INTO v_requires_approval
-  FROM `COURTS` WHERE `court_id` = NEW.`court_id`;
-  SET NEW.`approval_status` = IF(v_requires_approval, 'Pending', 'Confirmed');
-  IF v_requires_approval AND NEW.`status` <> 'Pending' THEN
-    SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'APPROVAL_REQUIRED: Sân cần được duyệt trước khi chuyển trạng thái thanh toán.';
-  END IF;
-
   SELECT COUNT(*) INTO v_invalid_court_count
   FROM `COURTS` c
   WHERE c.`court_id` = NEW.`court_id`
@@ -875,6 +853,39 @@ BEGIN
   IF v_invalid_court_count > 0 THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'COURT_UNAVAILABLE: Sân đang bảo trì hoặc ngưng hoạt động.';
+  END IF;
+
+  SELECT COALESCE(MAX(`requires_approval`), FALSE) INTO v_requires_approval
+  FROM `COURTS` WHERE `court_id` = NEW.`court_id`;
+
+  IF v_requires_approval THEN
+    SET NEW.`approval_status` = 'Pending';
+    IF NEW.`status` <> 'Pending' THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'APPROVAL_REQUIRED: Sân cần được duyệt trước khi xác nhận.';
+    END IF;
+  ELSE
+    SET NEW.`approval_status` = 'Confirmed';
+    IF NEW.`status` = 'Pending' THEN
+      SET NEW.`status` = 'Confirmed';
+    END IF;
+  END IF;
+
+  IF NEW.`status` IN ('Pending', 'Confirmed') AND NEW.`end_time` <= fn_now_vn() THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'BOOKING_IN_PAST: Không thể đặt sân cho khung giờ đã kết thúc.';
+  END IF;
+
+  IF NEW.`status` = 'Pending' THEN
+    IF NEW.`hold_expires_at` IS NULL THEN
+      SET NEW.`hold_expires_at` = DATE_ADD(fn_now_vn(), INTERVAL 10 MINUTE);
+    ELSEIF NEW.`hold_expires_at` <= fn_now_vn()
+           OR NEW.`hold_expires_at` > DATE_ADD(fn_now_vn(), INTERVAL 30 MINUTE) THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'HOLD_INVALID: hold_expires_at phải nằm trong khoảng (bây giờ, bây giờ + 30 phút].';
+    END IF;
+  ELSE
+    SET NEW.`hold_expires_at` = NULL;
   END IF;
 
   SELECT COUNT(*) INTO v_conflict_count
@@ -910,14 +921,18 @@ BEGIN
   DECLARE v_manager_count INT DEFAULT 0;
 
   -- Đổi lịch hoặc khôi phục đơn chưa thanh toán phải xét lại yêu cầu duyệt.
-  IF OLD.`status` IN ('Pending', 'Cancelled', 'Expired')
-     AND NEW.`status` IN ('Pending', 'Deposit_Paid', 'Fully_Paid')
-     AND (OLD.`status` <> 'Pending' OR NEW.`court_id` <> OLD.`court_id`
+  IF OLD.`status` IN ('Pending', 'Confirmed', 'Cancelled', 'Expired')
+     AND NEW.`status` IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid')
+     AND (OLD.`status` IN ('Cancelled', 'Expired') OR NEW.`court_id` <> OLD.`court_id`
           OR NEW.`start_time` <> OLD.`start_time` OR NEW.`end_time` <> OLD.`end_time`
           OR NEW.`user_id` <> OLD.`user_id`) THEN
     SELECT COALESCE(MAX(`requires_approval`), FALSE) INTO v_requires_approval
     FROM `COURTS` WHERE `court_id` = NEW.`court_id`;
     SET NEW.`approval_status` = IF(v_requires_approval, 'Pending', 'Confirmed');
+    IF v_requires_approval AND NEW.`status` = 'Confirmed' THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'APPROVAL_REQUIRED: Sân cần được duyệt trước khi xác nhận.';
+    END IF;
   ELSEIF NEW.`approval_status` <> OLD.`approval_status` THEN
     SELECT COUNT(*) INTO v_manager_count
     FROM `FACILITIES` v JOIN `USERS` u ON u.`user_id` = v.`owner_id`
@@ -926,16 +941,16 @@ BEGIN
 
     IF v_manager_count = 0 OR OLD.`approval_status` <> 'Pending' OR OLD.`status` <> 'Pending'
        OR OLD.`hold_expires_at` <= fn_now_vn()
-       OR NOT ((NEW.`approval_status` = 'Confirmed' AND NEW.`status` = 'Pending')
+       OR NOT ((NEW.`approval_status` = 'Confirmed' AND NEW.`status` = 'Confirmed')
             OR (NEW.`approval_status` = 'Rejected' AND NEW.`status` = 'Cancelled')) THEN
       SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT = 'APPROVAL_INVALID: Quản lý cụm sân chỉ được xử lý đơn đang chờ duyệt còn hạn.';
     END IF;
   END IF;
 
-  IF NEW.`approval_status` <> 'Confirmed' AND NEW.`status` IN ('Deposit_Paid', 'Fully_Paid', 'Completed') THEN
+  IF NEW.`approval_status` <> 'Confirmed' AND NEW.`status` IN ('Confirmed', 'Deposit_Paid', 'Fully_Paid', 'Completed') THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'APPROVAL_REQUIRED: Đơn phải được xác nhận trước khi chuyển trạng thái thanh toán.';
+      SET MESSAGE_TEXT = 'APPROVAL_REQUIRED: Đơn phải được xác nhận trước khi chuyển sang trạng thái này.';
   END IF;
 
   IF NEW.`facility_id` <> OLD.`facility_id` OR NEW.`booking_code` <> OLD.`booking_code` THEN
@@ -964,10 +979,11 @@ BEGIN
 
   IF NEW.`status` <> OLD.`status` THEN
     IF NOT (
-         (OLD.`status` = 'Pending'      AND NEW.`status` IN ('Deposit_Paid', 'Fully_Paid', 'Cancelled', 'Expired'))
+         (OLD.`status` = 'Pending'      AND NEW.`status` IN ('Confirmed', 'Deposit_Paid', 'Fully_Paid', 'Cancelled', 'Expired'))
+      OR (OLD.`status` = 'Confirmed'    AND NEW.`status` IN ('Deposit_Paid', 'Fully_Paid', 'Completed', 'Cancelled'))
       OR (OLD.`status` = 'Deposit_Paid' AND NEW.`status` IN ('Fully_Paid', 'Completed', 'Cancelled'))
       OR (OLD.`status` = 'Fully_Paid'   AND NEW.`status` IN ('Completed', 'Cancelled'))
-      OR (OLD.`status` IN ('Cancelled', 'Expired') AND NEW.`status` = 'Pending')
+      OR (OLD.`status` IN ('Cancelled', 'Expired') AND NEW.`status` IN ('Pending', 'Confirmed'))
     ) THEN
       SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT = 'INVALID_STATE_TRANSITION: Chuyển trạng thái không nằm trong ma trận cho phép.';
@@ -1018,8 +1034,9 @@ BEGIN
           SET MESSAGE_TEXT = 'COMPLETE_TOO_EARLY: Chưa đến giờ bắt đầu nên chưa thể chuyển sang Completed.';
       END IF;
 
-      IF (NEW.`paid_amount` - NEW.`refunded_amount`)
-         < (NEW.`court_rental_amount` + NEW.`addons_amount` - NEW.`discount_amount`) THEN
+      IF OLD.`status` <> 'Confirmed'
+         AND (NEW.`paid_amount` - NEW.`refunded_amount`)
+             < (NEW.`court_rental_amount` + NEW.`addons_amount` - NEW.`discount_amount`) THEN
         SIGNAL SQLSTATE '45000'
           SET MESSAGE_TEXT = 'FUNDING_REQUIRED: Phải thanh toán đủ tổng tiền trước khi chuyển sang Completed.';
       END IF;
@@ -1035,7 +1052,7 @@ BEGIN
           SET MESSAGE_TEXT = 'HOLD_INVALID: Đơn Pending không được xóa hoặc gia hạn hold_expires_at (chỉ được rút ngắn).';
       END IF;
     END IF;
-  ELSEIF NEW.`status` IN ('Deposit_Paid', 'Fully_Paid', 'Completed') THEN
+  ELSEIF NEW.`status` IN ('Confirmed', 'Deposit_Paid', 'Fully_Paid', 'Completed') THEN
     SET NEW.`hold_expires_at` = NULL;
   END IF;
 
@@ -1044,7 +1061,7 @@ BEGIN
     SET NEW.`booking_date` = v_booking_date;
   END IF;
 
-  IF NEW.`status` IN ('Pending', 'Deposit_Paid', 'Fully_Paid') AND (
+  IF NEW.`status` IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid') AND (
        NEW.`court_id` <> OLD.`court_id`
     OR NEW.`start_time` <> OLD.`start_time`
     OR NEW.`end_time` <> OLD.`end_time`
@@ -1062,13 +1079,13 @@ BEGIN
     CALL `sp_check_booking_series`(NEW.`series_id`, NEW.`facility_id`, NEW.`user_id`, NEW.`booking_date`);
   END IF;
 
-  IF NEW.`status` IN ('Pending', 'Deposit_Paid', 'Fully_Paid', 'Completed') AND (
+  IF NEW.`status` IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid', 'Completed') AND (
        NEW.`court_id` <> OLD.`court_id`
     OR NEW.`start_time` <> OLD.`start_time`
     OR NEW.`end_time` <> OLD.`end_time`
     OR OLD.`status` IN ('Cancelled', 'Expired')
     OR (OLD.`approval_status` = 'Pending' AND NEW.`approval_status` = 'Confirmed')
-    OR (OLD.`status` = 'Pending' AND NEW.`status` IN ('Deposit_Paid', 'Fully_Paid'))
+    OR (OLD.`status` = 'Pending' AND NEW.`status` IN ('Confirmed', 'Deposit_Paid', 'Fully_Paid'))
   ) THEN
     IF NEW.`end_time` <= NEW.`start_time` THEN
       SIGNAL SQLSTATE '45000'
@@ -1376,12 +1393,12 @@ BEGIN
   SELECT COUNT(*) INTO v_booking_ok
   FROM `BOOKINGS`
   WHERE `booking_id` = NEW.`booking_id`
-    AND `status` IN ('Pending', 'Deposit_Paid', 'Fully_Paid')
+    AND `status` IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid')
   FOR UPDATE;
 
   IF v_booking_ok = 0 THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'ADDON_NOT_ALLOWED: Chỉ được thêm dịch vụ cho đơn Pending, Deposit_Paid hoặc Fully_Paid.';
+      SET MESSAGE_TEXT = 'ADDON_NOT_ALLOWED: Chỉ được thêm dịch vụ cho đơn Pending, Confirmed, Deposit_Paid hoặc Fully_Paid.';
   END IF;
 
   SELECT MAX(`unit_price`) INTO v_price
@@ -1425,12 +1442,12 @@ BEGIN
   SELECT COUNT(*) INTO v_booking_ok
   FROM `BOOKINGS`
   WHERE `booking_id` = OLD.`booking_id`
-    AND `status` IN ('Pending', 'Deposit_Paid', 'Fully_Paid')
+    AND `status` IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid')
   FOR UPDATE;
 
   IF v_booking_ok = 0 THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'ADDON_NOT_ALLOWED: Chỉ được sửa dịch vụ của đơn Pending, Deposit_Paid hoặc Fully_Paid.';
+      SET MESSAGE_TEXT = 'ADDON_NOT_ALLOWED: Chỉ được sửa dịch vụ của đơn Pending, Confirmed, Deposit_Paid hoặc Fully_Paid.';
   END IF;
 END$$
 
@@ -1460,7 +1477,7 @@ BEGIN
   SELECT COUNT(*) INTO v_booking_ok
   FROM `BOOKINGS`
   WHERE `booking_id` = OLD.`booking_id`
-    AND `status` IN ('Pending', 'Deposit_Paid', 'Fully_Paid')
+    AND `status` IN ('Pending', 'Confirmed', 'Deposit_Paid', 'Fully_Paid')
   FOR UPDATE;
 
   IF v_booking_ok = 0 THEN
@@ -1597,7 +1614,7 @@ END$$
 CREATE TRIGGER trg_rental_hours_update BEFORE UPDATE ON BOOKINGS FOR EACH ROW
 BEGIN
     IF NEW.court_id <> OLD.court_id OR NEW.start_time <> OLD.start_time OR NEW.end_time <> OLD.end_time
-       OR (OLD.status IN ('Cancelled','Expired') AND NEW.status = 'Pending') THEN
+       OR (OLD.status IN ('Cancelled','Expired') AND NEW.status IN ('Pending','Confirmed')) THEN
         IF fn_court_rent(NEW.court_id, NEW.start_time, NEW.end_time) IS NULL THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'OUTSIDE_RENTAL_HOURS: Ngoài khung giờ sân cho thuê.';
         END IF;

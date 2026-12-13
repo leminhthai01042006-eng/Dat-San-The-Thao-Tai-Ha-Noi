@@ -2,7 +2,6 @@ const express = require("express");
 const requireAuth = require("../../middleware/requireAuth");
 const { getRevenue } = require("./revenue.repository");
 const {
-  getReceivingAccount,
   transferAvailableForFacility,
   listTransfersToReconcile,
   confirmTransfer,
@@ -14,10 +13,42 @@ const {
   listBookingsByUser,
   cancelBookingByUser,
   listPendingBookingsByOwner,
+  listBookingsByOwner,
   decideBookingByOwner,
 } = require("./bookings.repository");
 
 const router = express.Router();
+
+const OWNER_BOOKING_STATUSES = new Set([
+  "Pending",
+  "Confirmed",
+  "Cancelled",
+  "Expired",
+  "Completed",
+]);
+const OWNER_APPROVAL_STATUSES = new Set(["Pending", "Confirmed", "Rejected"]);
+
+function isValidDateString(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function parseExpectedRent(value) {
+  if (value === undefined) return { ok: true, value: undefined };
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0 || value > 9_999_999_999.99) {
+      return { ok: false };
+    }
+    return { ok: true, value };
+  }
+  if (typeof value === "string" && /^\d{1,10}(?:\.\d{1,2})?$/.test(value.trim())) {
+    return { ok: true, value: Number(value.trim()) };
+  }
+  return { ok: false };
+}
 
 router.get("/transfer-options/:facilityId", async (request, response) => {
   const { facilityId } = request.params;
@@ -142,10 +173,14 @@ function validateSlot(request, response, next) {
 router.post("/quote", validateSlot, async (request, response) => {
   const { court_id, start_time, end_time } = request.body;
   try {
-    response.json({ amount: await getQuote(court_id, start_time, end_time) });
+    return response.json({ amount: await getQuote(court_id, start_time, end_time) });
   } catch (error) {
-    if (error.sqlMessage?.startsWith("OUTSIDE_RENTAL_HOURS")) return response.status(422).json({error:"Ngoài khung giờ sân cho thuê."});
-    response.status(error.sqlState === "45000" ? 400 : 500).json({ error: "Không thể báo giá cho sân này." });
+    if (error.sqlMessage?.startsWith("OUTSIDE_RENTAL_HOURS")) {
+      return response.status(422).json({ error: "Ngoài khung giờ sân cho thuê." });
+    }
+    return response
+      .status(error.sqlState === "45000" ? 400 : 500)
+      .json({ error: "Không thể báo giá cho sân này." });
   }
 });
 
@@ -159,11 +194,18 @@ router.post("/", requireAuth, validateSlot, async (request, response) => {
   }
 
   const { court_id, start_time, end_time, expected_rent } = request.body;
+  const parsedRent = parseExpectedRent(expected_rent);
+  if (!parsedRent.ok) {
+    return response
+      .status(400)
+      .json({ error: "Giá thuê dự kiến không hợp lệ." });
+  }
+
   try {
     const booking = await createBooking({
       userId: request.user.user_id,
       courtId: court_id,
-      expectedRent: expected_rent,
+      expectedRent: parsedRent.value,
       startTime: `${start_time}:00`,
       endTime: `${end_time}:00`,
     });
@@ -176,9 +218,16 @@ router.post("/", requireAuth, validateSlot, async (request, response) => {
 
     return response.status(201).json(booking);
   } catch (error) {
-    if (error.sqlMessage?.startsWith("OUTSIDE_RENTAL_HOURS")) return response.status(422).json({error:"Ngoài khung giờ sân cho thuê."});
+    if (
+      error.sqlMessage?.startsWith("OUTSIDE_RENTAL_HOURS") ||
+      error.sqlMessage?.startsWith("OUTSIDE_OPERATING_HOURS")
+    ) {
+      return response.status(422).json({ error: "Ngoài khung giờ sân cho thuê." });
+    }
     if (error.code === "PRICE_CHANGED") {
-      return response.status(409).json({ error: "Giá vừa thay đổi. Mở lại khung giờ để xem giá mới." });
+      return response
+        .status(409)
+        .json({ error: "Giá vừa thay đổi. Mở lại khung giờ để xem giá mới." });
     }
     if (error.sqlState === "45000") {
       const message = error.sqlMessage ?? "";
@@ -187,16 +236,27 @@ router.post("/", requireAuth, validateSlot, async (request, response) => {
           .status(409)
           .json({ error: "Khung giờ này vừa được đặt. Hãy chọn giờ khác." });
       }
+      if (message.startsWith("COURT_UNAVAILABLE:")) {
+        return response
+          .status(409)
+          .json({ error: "Sân hiện không khả dụng để đặt." });
+      }
 
       return response
         .status(400)
         .json({ error: "Không thể đặt sân vào khung giờ đã chọn." });
+    }
+    if (error.code === "ER_LOCK_DEADLOCK" || error.code === "ER_LOCK_WAIT_TIMEOUT") {
+      return response.status(409).json({
+        error: "Khung giờ đang có nhiều người đặt cùng lúc. Vui lòng thử lại.",
+      });
     }
 
     console.error("Lỗi tạo đơn đặt sân:", error.code || error.message);
     return response.status(500).json({ error: "Không thể tạo đơn đặt sân." });
   }
 });
+
 router.get("/me", requireAuth, async (request, response) => {
   try {
     const bookings = await listBookingsByUser(request.user.user_id);
@@ -208,62 +268,58 @@ router.get("/me", requireAuth, async (request, response) => {
       .json({ error: "Không thể lấy danh sách đơn đặt sân." });
   }
 });
-router.get("/:bookingId/receipt", requireAuth, async (request, response) => {
-  const { bookingId } = request.params;
-  if (!/^[1-9][0-9]*$/.test(bookingId)) return response.status(404).json({ error: "Không tìm thấy đơn đặt sân." });
 
-  try {
-    const found = await findBookingByUser(request.user.user_id, bookingId);
-    if (!found) return response.status(404).json({ error: "Không tìm thấy đơn đặt sân." });
-    const { owner_id, can_transfer, transfer_deadline, ...booking } = found;
-    const account = can_transfer ? await getReceivingAccount(owner_id) : null;
-    const transfer = account ? {
-      ...account,
-      note: "CP" + booking.booking_id,
-      amount: booking.remaining_amount,
-      deadline: transfer_deadline,
-    } : null;
-    response.set("Cache-Control", "no-store");
-    return response.json({ ...booking, transfer });
-  } catch (error) {
-    console.error("Lỗi đọc đơn đặt sân:", error.code || error.message);
-    return response.status(500).json({ error: "Chưa thể đọc đơn đặt sân." });
-  }
-});
-router.post("/:bookingId/cancel", requireAuth, async (request, response) => {
-  const { bookingId } = request.params;
-
-  if (!/^[1-9][0-9]*$/.test(bookingId)) {
+router.get("/owner", requireAuth, async (request, response) => {
+  if (request.user.role !== "OWNER") {
     return response
-      .status(400)
-      .json({ error: "Mã đơn phải là số nguyên dương." });
+      .status(403)
+      .json({ error: "Chỉ chủ sân được xem danh sách đơn của cụm sân mình." });
+  }
+
+  const { status, approval_status, facility_id, date, limit } = request.query;
+
+  if (status !== undefined && (typeof status !== "string" || !OWNER_BOOKING_STATUSES.has(status))) {
+    return response.status(400).json({ error: "Trạng thái đơn lọc không hợp lệ." });
+  }
+
+  if (
+    approval_status !== undefined &&
+    (typeof approval_status !== "string" || !OWNER_APPROVAL_STATUSES.has(approval_status))
+  ) {
+    return response.status(400).json({ error: "Trạng thái duyệt lọc không hợp lệ." });
+  }
+
+  if (facility_id !== undefined && (typeof facility_id !== "string" || !/^[1-9]\d{0,19}$/.test(facility_id))) {
+    return response.status(400).json({ error: "Mã cụm sân không hợp lệ." });
+  }
+
+  if (date !== undefined && !isValidDateString(date)) {
+    return response.status(400).json({ error: "Nhập ngày theo định dạng YYYY-MM-DD." });
+  }
+
+  if (limit !== undefined && (typeof limit !== "string" || !/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > 100)) {
+    return response.status(400).json({ error: "Số lượng bản ghi phải từ 1 đến 100." });
   }
 
   try {
-    const cancelled = await cancelBookingByUser({
-      bookingId,
-      userId: request.user.user_id,
+    const bookings = await listBookingsByOwner({
+      ownerId: request.user.user_id,
+      status: status ?? null,
+      approvalStatus: approval_status ?? null,
+      facilityId: facility_id ? Number(facility_id) : null,
+      date: date ?? null,
+      limit: limit ? Number(limit) : 50,
     });
-
-    if (!cancelled) {
-      return response
-        .status(404)
-        .json({ error: "Không tìm thấy đơn có thể hủy." });
-    }
-
-    return response.json({ message: "Đã hủy đơn đặt sân." });
+    response.set("Cache-Control", "no-store");
+    return response.json(bookings);
   } catch (error) {
-    if (error.sqlState === "45000" && error.sqlMessage?.startsWith("CANCEL_WINDOW_CLOSED:")) {
-      return response.status(409).json({
-        code: "CANCEL_WINDOW_CLOSED",
-        error: "Đã quá hạn hủy đơn do chủ sân quy định.",
-      });
-    }
-
-    console.error("Lỗi hủy đơn đặt sân:", error.code || error.message);
-    return response.status(500).json({ error: "Không thể hủy đơn đặt sân." });
+    console.error("Lỗi lấy danh sách đơn của chủ sân:", error.code || error.message);
+    return response
+      .status(500)
+      .json({ error: "Không thể lấy danh sách đơn của cụm sân." });
   }
 });
+
 router.get("/pending-approval", requireAuth, async (request, response) => {
   if (request.user.role !== "OWNER") {
     return response
@@ -281,6 +337,77 @@ router.get("/pending-approval", requireAuth, async (request, response) => {
       .json({ error: "Không thể lấy danh sách đơn chờ duyệt." });
   }
 });
+
+router.get("/:bookingId/receipt", requireAuth, async (request, response) => {
+  const { bookingId } = request.params;
+  if (!/^[1-9][0-9]*$/.test(bookingId)) {
+    return response.status(404).json({ error: "Không tìm thấy đơn đặt sân." });
+  }
+
+  try {
+    const booking = await findBookingByUser(request.user.user_id, bookingId);
+    if (!booking) {
+      return response.status(404).json({ error: "Không tìm thấy đơn đặt sân." });
+    }
+    response.set("Cache-Control", "no-store");
+    return response.json({ ...booking, transfer: null });
+  } catch (error) {
+    console.error("Lỗi đọc đơn đặt sân:", error.code || error.message);
+    return response.status(500).json({ error: "Chưa thể đọc đơn đặt sân." });
+  }
+});
+
+router.post("/:bookingId/cancel", requireAuth, async (request, response) => {
+  const { bookingId } = request.params;
+  const rawReason = request.body?.cancel_reason;
+
+  if (!/^[1-9][0-9]*$/.test(bookingId)) {
+    return response
+      .status(400)
+      .json({ error: "Mã đơn phải là số nguyên dương." });
+  }
+
+  let cancelReason = "Nguoi choi huy don";
+  if (rawReason !== undefined) {
+    if (typeof rawReason !== "string" || !rawReason.trim() || rawReason.trim().length > 255) {
+      return response
+        .status(400)
+        .json({ error: "Lý do hủy đơn phải từ 1 đến 255 ký tự." });
+    }
+    cancelReason = rawReason.trim();
+  }
+
+  try {
+    const outcome = await cancelBookingByUser({
+      bookingId,
+      userId: request.user.user_id,
+      cancelReason,
+    });
+
+    if (outcome.result !== "cancelled") {
+      return response
+        .status(404)
+        .json({ error: "Không tìm thấy đơn có thể hủy." });
+    }
+
+    return response.json({
+      message: "Đã hủy đơn đặt sân.",
+      booking_id: outcome.booking_id,
+      status: "Cancelled",
+    });
+  } catch (error) {
+    if (error.sqlState === "45000" && error.sqlMessage?.startsWith("CANCEL_WINDOW_CLOSED:")) {
+      return response.status(409).json({
+        code: "CANCEL_WINDOW_CLOSED",
+        error: "Đã quá hạn hủy đơn do chủ sân quy định.",
+      });
+    }
+
+    console.error("Lỗi hủy đơn đặt sân:", error.code || error.message);
+    return response.status(500).json({ error: "Không thể hủy đơn đặt sân." });
+  }
+});
+
 router.post("/:bookingId/decision", requireAuth, async (request, response) => {
   if (request.user.role !== "OWNER") {
     return response.status(403).json({ error: "Chỉ chủ sân được duyệt đơn." });
@@ -302,19 +429,31 @@ router.post("/:bookingId/decision", requireAuth, async (request, response) => {
   }
 
   try {
-    const updated = await decideBookingByOwner({
+    const outcome = await decideBookingByOwner({
       bookingId,
       ownerId: request.user.user_id,
       decision,
     });
 
-    if (!updated) {
+    if (outcome.result === "not-found") {
       return response
         .status(404)
-        .json({ error: "Không tìm thấy đơn có thể duyệt." });
+        .json({ error: "Không tìm thấy đơn đặt sân." });
     }
 
-    return response.json({ approval_status: decision });
+    if (outcome.result === "forbidden") {
+      return response
+        .status(403)
+        .json({ error: "Bạn không có quyền xử lý đơn thuộc cụm sân khác." });
+    }
+
+    if (outcome.result === "not-pending") {
+      return response
+        .status(409)
+        .json({ error: "Đơn không còn ở trạng thái chờ duyệt còn hạn." });
+    }
+
+    return response.json(outcome.booking);
   } catch (error) {
     if (error.sqlState === "45000") {
       return response.status(409).json({
@@ -326,4 +465,5 @@ router.post("/:bookingId/decision", requireAuth, async (request, response) => {
     return response.status(500).json({ error: "Không thể xử lý đơn đặt sân." });
   }
 });
+
 module.exports = router;
