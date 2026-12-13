@@ -1,19 +1,235 @@
-# CourtPulse
+# Sportdi
 
-CourtPulse hỗ trợ tìm và đặt sân thể thao tại Hà Nội. Có ba khu vực theo vai trò: người chơi xem lịch của mình, chủ sân quản lý sân và duyệt đơn, quản trị viên quản lý tài khoản.
+Sportdi hỗ trợ quản lý và đặt sân thể thao tại Hà Nội. Web dành cho chủ sân và quản trị viên. Người chơi tìm sân, đặt sân và xem lịch trên App. Luồng Sportdi bỏ bước thanh toán online.
 
-## Chạy website trên Windows
+- [Cài và mở Web trên máy Windows mới](#bắt-đầu-từ-máy-windows-mới)
+- [Tạo tài khoản quản trị và chủ sân demo](#7-tạo-tài-khoản-trên-cơ-sở-dữ-liệu-demo-riêng)
+- [Cấu hình xác thực và thông báo qua email](#bật-đăng-ký-chủ-sân-qua-email)
+- [Tài liệu Word hướng dẫn sử dụng có hình](docs/Huong-dan-su-dung-Sportdi.docx)
 
-1. Khởi động MySQL và cấu hình backend theo phần bên dưới.
-2. Trong PowerShell, từ thư mục gốc của dự án chạy:
+## Bàn giao Web Owner/Admin
 
-   ```powershell
-   Set-Location backend
-   npm.cmd ci
-   npm.cmd start
-   ```
+Chủ sân quản lý cụm sân, sân con và khung giá, duyệt hoặc từ chối đơn từ App và tra cứu lịch đặt theo khách hàng. Quản trị viên kiểm duyệt tài khoản chủ sân và xem thống kê số sân, tài khoản và giá thuê.
 
-3. Mở [CourtPulse](http://localhost:3000). Express phục vụ giao diện Arsha trong `giao dien`, font HarmonyOS Sans và API trên cùng cổng. Người chơi có thể tìm sân, đăng nhập, đặt và hủy lịch.
+### Bắt đầu từ máy Windows mới
+
+Làm lần lượt các bước dưới đây để mở Web trên chính máy bạn. Sau khi mở được trang chủ, bạn có thể tạo tài khoản demo ở bước 7. [Tài liệu Word hướng dẫn từng thao tác](docs/Huong-dan-su-dung-Sportdi.docx).
+
+#### 1. Cài các công cụ
+
+- Cài [Git for Windows](https://git-scm.com/download/win) để tải mã nguồn.
+- Cài [Node.js](https://nodejs.org/en/download) phiên bản 22 trở lên kèm npm để chạy Web.
+- Cài [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/8.4.html). Trong MySQL Configurator, giữ cổng `3306` nếu còn trống, đặt mật khẩu cho tài khoản `root` và cho MySQL chạy dưới dạng dịch vụ Windows. Ghi lại cổng và mật khẩu đã chọn.
+- Có thể dùng Edge hoặc Chrome. Toàn bộ lệnh bên dưới chạy trong **PowerShell**, trừ các đoạn ghi rõ là lệnh MySQL. Mở một cửa sổ PowerShell mới sau khi cài.
+
+```powershell
+git --version
+node --version
+npm.cmd --version
+Get-Service -Name '*mysql*'
+```
+
+Ba lệnh đầu phải in ra số phiên bản. Dịch vụ MySQL thường hiện là `MySQL84` với trạng thái `Running`. Nếu dịch vụ đang dừng, mở **Services** từ menu Start, tìm đúng tên rồi chọn **Start**.
+
+#### 2. Tải đúng bản mã nguồn
+
+Mở PowerShell tại thư mục bạn muốn lưu dự án, ví dụ **Documents**, rồi chạy:
+
+```powershell
+git clone https://github.com/leminhthai01042006-eng/Dat-San-The-Thao-Tai-Ha-Noi.git
+Set-Location Dat-San-The-Thao-Tai-Ha-Noi
+git fetch origin
+```
+
+Nếu bản Web và Core Booking đã được tích hợp vào `main`, chạy `git switch main` rồi `git pull --ff-only origin main`. Nếu hai phần còn ở nhánh riêng, dùng bản tích hợp cục bộ sau:
+
+```powershell
+git switch -c test/web-owner-core origin/feature/web-owner
+git merge --no-edit origin/feature/core-booking
+```
+
+Lệnh tạo nhánh chỉ cần chạy một lần. Lần sau dùng `git switch test/web-owner-core`. Nếu Git yêu cầu khai báo tên và email trước khi merge, chạy `git config user.name "Tên của bạn"`, `git config user.email "Email GitHub của bạn"` rồi chạy lại lệnh merge. Nếu có xung đột, dừng để kiểm tra đúng nhánh và phiên bản với nhóm. **Đơn đặt sân**, **Khách hàng** và phần dự báo ở **Quản lý dòng tiền** phụ thuộc API danh sách đơn từ [Core Booking](https://github.com/leminhthai01042006-eng/Dat-San-The-Thao-Tai-Ha-Noi/pull/12).
+
+#### 3. Tạo cơ sở dữ liệu demo
+
+Đứng tại thư mục gốc của dự án, nơi có `csdl.sql`. Các lệnh sau dùng đường dẫn MySQL 8.4 mặc định. Sửa đường dẫn hoặc cổng nếu bạn đã chọn vị trí khác.
+
+```powershell
+$mysql = 'C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe'
+Test-Path $mysql
+& $mysql --host=127.0.0.1 --port=3306 --user=root --password --default-character-set=utf8mb4
+```
+
+Nếu `Test-Path` trả về `False`, tìm `mysql.exe` trong thư mục cài MySQL rồi cập nhật biến `$mysql`. Khi được hỏi mật khẩu, nhập mật khẩu `root` đã đặt. Mật khẩu sẽ không hiện khi gõ. Khi thấy dấu nhắc `mysql>`, chạy:
+
+```sql
+SHOW DATABASES LIKE 'sports_court_booking';
+```
+
+Với MySQL demo mới, nếu kết quả là `Empty set`, tiếp tục chạy các lệnh dưới đây. Nếu đã có cơ sở dữ liệu cùng tên, giữ dữ liệu và mở mục [Nâng cấp database hiện có](#nâng-cấp-database-hiện-có). Dùng [migration 003 của Core Booking](https://github.com/leminhthai01042006-eng/Dat-San-The-Thao-Tai-Ha-Noi/blob/feature/core-booking/docs/api-contract.md) nếu bản trước đó chưa có thay đổi trạng thái đặt sân.
+
+```sql
+SOURCE csdl.sql;
+USE sports_court_booking;
+SHOW TABLES;
+
+INSERT IGNORE INTO sports (sport_code, name) VALUES
+  ('BADMINTON', 'Cầu lông'),
+  ('TABLE_TENNIS', 'Bóng bàn'),
+  ('PICKLEBALL', 'Pickleball'),
+  ('TENNIS', 'Tennis');
+
+SELECT sport_code, name FROM sports;
+```
+
+Kết quả phải có bảng `USERS`, `FACILITIES`, `COURTS`, `BOOKINGS` và bốn môn thể thao. Chỉ dùng `csdl.sql` cho bản này. Nếu lệnh `SOURCE` báo không mở được tệp, thoát bằng `exit`, dùng `Get-Location` kiểm tra đang ở thư mục gốc dự án rồi mở lại MySQL.
+
+#### 4. Tạo tài khoản kết nối và cấu hình Web
+
+Trong cửa sổ `mysql>`, chạy khối SQL ở mục [Quyền MySQL](#quyền-mysql). Chọn một mật khẩu riêng cho `courtpulse_app` và thay giá trị mẫu trước khi chạy. Xong thì gõ `exit` để quay lại PowerShell. Đây là tài khoản Web kết nối cơ sở dữ liệu. Chủ sân và quản trị viên dùng tài khoản riêng để đăng nhập trên trình duyệt.
+
+Từ thư mục gốc, chạy `notepad backend\.env`. Nếu Notepad hỏi có tạo tệp mới không, chọn **Yes**, dán nội dung sau rồi lưu với tên chính xác là `.env` trong thư mục `backend`. Trong File Explorer bật **View → Show → File name extensions** để kiểm tra tệp có bị thêm đuôi `.txt` hay không.
+
+```dotenv
+PORT=3000
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=courtpulse_app
+DB_PASSWORD="MAT_KHAU_RIENG_CUA_BACKEND"
+DB_NAME=sports_court_booking
+SESSION_SECRET=THAY_BANG_CHUOI_NGAU_NHIEN
+```
+
+`DB_PASSWORD` phải khớp với mật khẩu cấp cho `courtpulse_app`. Tạo chuỗi ngẫu nhiên cho `SESSION_SECRET` bằng lệnh sau rồi chép kết quả vào tệp.
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Giữ tệp `.env` trên máy. Xác thực email là phần tùy chọn để mở trang chủ. Cấu hình phần đó theo mục [Bật đăng ký chủ sân qua email](#bật-đăng-ký-chủ-sân-qua-email).
+
+#### 5. Cài thư viện rồi chạy Web
+
+Từ thư mục gốc trong PowerShell, chạy:
+
+```powershell
+Set-Location backend
+npm.cmd ci
+npm.cmd start
+```
+
+Chờ `npm.cmd ci` chạy xong trước khi chạy lệnh thứ hai. Khi thấy `Backend đang chạy tại http://localhost:3000`, giữ cửa sổ PowerShell này mở. Máy chủ Node.js phục vụ cả trang Web và API. Mỗi lần muốn dừng, nhấn **Ctrl+C**. Lần sau mở PowerShell trong thư mục `backend` và chạy `npm.cmd start`.
+
+#### 6. Mở trong trình duyệt
+
+1. Mở [trang kiểm tra kết nối](http://localhost:3000/api/health). Kết quả thành công là `{"status":"ok","database":"connected"}`.
+2. Mở [trang chủ Sportdi](http://localhost:3000/). Trang chủ mở được ngay cả khi cơ sở dữ liệu demo chưa có tài khoản Web.
+3. Để vào khu quản lý, bấm **Đăng nhập quản lý** hoặc mở [trang đăng nhập](http://localhost:3000/#quan-ly).
+
+Nếu đổi `PORT`, dùng cổng mới trong các địa chỉ trên. `localhost` chỉ đến máy đang mở trình duyệt. Khi chạy trên máy khác, cần địa chỉ mà máy đó truy cập được.
+
+#### 7. Tạo tài khoản trên cơ sở dữ liệu demo riêng
+
+Nếu nhóm đã cấp tài khoản, dùng email và mật khẩu tương ứng rồi chọn đúng vai trò. Với cơ sở dữ liệu demo mới, các lệnh dưới đây giúp tạo tài khoản mà không cần gửi email. Chạy trong PowerShell ở thư mục `backend`, sau khi đã chạy `npm.cmd ci`.
+
+```powershell
+function New-SportdiDemoPasswordHash([string] $role) {
+    $secret = Read-Host "Nhap mat khau demo cho $role" -AsSecureString
+    $plain = [System.Net.NetworkCredential]::new('', $secret).Password
+    if ($plain -notmatch '^[!-~]{8,72}$') {
+        throw 'Dung 8 den 72 ky tu ASCII, khong co khoang trang.'
+    }
+    $plain | node -e "const f=require('node:fs'); const b=require('bcrypt'); console.log(b.hashSync(f.readFileSync(0,'utf8').replace(/\r?\n$/,''),12))"
+    if ($LASTEXITCODE -ne 0) { throw 'Khong tao duoc ma bam mat khau.' }
+}
+$adminHash = New-SportdiDemoPasswordHash 'Admin'
+$ownerHash = New-SportdiDemoPasswordHash 'Chu san'
+```
+
+Trong cửa sổ PowerShell đó, chạy khối sau. Lệnh mở MySQL và đề nghị nhập mật khẩu `root`. Nếu MySQL của bạn dùng cổng khác, sửa `3306`. Chạy khối này một lần trên cơ sở dữ liệu demo mới.
+
+```powershell
+$mysql = 'C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe'
+$sql = @"
+INSERT INTO USERS (full_name,email,phone,password_hash,role,status) VALUES
+('Quan tri vien Demo','admin@example.test','0900000001','$adminHash','ADMIN','Active'),
+('Chu san Demo','owner@example.test','0900000002','$ownerHash','OWNER','Active');
+"@
+& $mysql --host=127.0.0.1 --port=3306 --user=root --password --database=sports_court_booking --execute=$sql
+Remove-Variable adminHash, ownerHash, sql
+```
+
+- **Chủ sân** dùng `owner@example.test`, mật khẩu vừa nhập, chọn **Chủ sân**. Mở **Cụm sân → Thêm cụm sân**, lưu cụm rồi thêm sân và khung giờ.
+- **Quản trị viên** dùng `admin@example.test`, mật khẩu vừa nhập, chọn **Quản trị viên**. Mở **Tổng quan** hoặc **Tài khoản**.
+- **Thử đăng ký qua email**. Bật cấu hình gửi thư, dùng email thật có thể mở hộp thư, đăng ký và nhập mã. Sau đó dùng tài khoản quản trị để duyệt rồi đăng nhập lại bằng tài khoản chủ sân vừa tạo.
+- **Thử danh sách đơn**. Tạo một đơn cho sân demo từ App hoặc bằng API đã mô tả trong [hợp đồng Core Booking](https://github.com/leminhthai01042006-eng/Dat-San-The-Thao-Tai-Ha-Noi/blob/feature/core-booking/docs/api-contract.md). Đăng nhập chủ sân và mở **Đơn đặt sân** để làm mới, lọc và xử lý. Danh sách trống là bình thường khi chưa có người đặt.
+
+#### Xử lý lỗi thường gặp
+
+| Hiện tượng | Việc cần làm |
+| --- | --- |
+| PowerShell không nhận `git`, `node` hoặc `npm.cmd` | Kiểm tra đã cài công cụ rồi đóng và mở lại PowerShell. |
+| `npm.cmd ci` báo tìm không thấy `package.json` | Chạy `Get-Location` và vào thư mục `backend`. |
+| Node báo thiếu `.env` | Kiểm tra tệp nằm trong `backend` và có tên đúng là `.env`. |
+| Trình duyệt báo không thể kết nối | Kiểm tra cửa sổ đang chạy `npm.cmd start` và địa chỉ trong log. |
+| Node báo `EADDRINUSE` | Cổng đang bận. Thử `PORT=3001` trong `.env`, khởi động lại rồi mở `http://localhost:3001/`. |
+| Trang kiểm tra báo `database: unavailable` | Kiểm tra dịch vụ MySQL, cổng, tên cơ sở dữ liệu và mật khẩu trong `.env`. Xem mã lỗi trong cửa sổ chạy Node. |
+| MySQL báo `Access denied` | Kiểm tra đúng tài khoản, máy chủ và quyền ở mục Quyền MySQL. |
+| Trang có giao diện nhưng mục Đơn đặt sân báo thiếu API | Kiểm tra đã chạy đúng nhánh có cả Web và Core Booking. |
+| Không thấy môn khi thêm sân | Kiểm tra bốn dòng trong bảng `sports` và cột `is_active`. |
+| Đăng nhập bị từ chối | Chọn đúng vai trò, kiểm tra mật khẩu và nhờ Admin xác nhận tài khoản chủ sân đã ở trạng thái hoạt động. |
+| Không nhận mã xác thực | Kiểm tra thư rác, cấu hình gửi, địa chỉ người gửi và lỗi trong PowerShell. Khởi động lại Web sau khi sửa `.env` rồi yêu cầu mã mới. |
+
+### Kiểm thử bàn giao
+
+- **Chủ sân.** Mở **Cụm sân**, **Đơn đặt sân** và **Khách hàng**. Kiểm tra đơn tự xác nhận, đơn chờ duyệt, thao tác duyệt hoặc từ chối và dữ liệu chỉ thuộc các cụm sân của tài khoản đang đăng nhập.
+- **Quản trị viên.** Mở **Tổng quan** và **Tài khoản**. Kiểm tra số liệu, biểu đồ giá theo giờ và toàn thời gian, duyệt hoặc khóa/mở khóa tài khoản demo, rồi dùng **Về trang đăng nhập** để kiểm tra đăng xuất.
+- **Đã kiểm thử.** Web đã chạy trên Edge với Express và MySQL demo. Đơn dùng để thử Web được tạo qua API đặt sân. Đã kiểm tra các luồng quản lý sân, lọc đơn theo quyền, duyệt/từ chối, quản lý tài khoản và các biểu đồ quản trị.
+- **Còn chờ.** Tạo đơn từ App trên điện thoại, tải lại Web chủ sân rồi đối chiếu trạng thái trong lịch sử App sau khi chủ sân duyệt hoặc từ chối. Kiểm tra cả sân tự xác nhận và sân cần duyệt.
+
+### Bật đăng ký chủ sân qua email
+
+Thêm các biến sau vào `backend/.env` và khởi động lại Express. Điền địa chỉ gửi đã xác minh và API key của Resend.
+
+```dotenv
+SPORTDI_OWNER_EMAIL_FROM=Sportdi <dangky@TEN_MIEN_DA_XAC_MINH>
+SPORTDI_RESEND_API_KEY=THAY_BANG_KHOA_GUI_EMAIL
+```
+
+Nếu nhóm chưa có tên miền gửi cho Resend, có thể dùng Gmail SMTP để chạy thử. Thêm các biến dưới đây và khởi động lại Express. Dùng email Gmail gửi thư và mật khẩu ứng dụng Google của tài khoản đó. Mật khẩu ứng dụng cần tài khoản bật xác minh hai bước.
+
+```dotenv
+SPORTDI_OWNER_EMAIL_PROVIDER=gmail
+SPORTDI_OWNER_GMAIL_USER=GMAIL_GUI_THU
+SPORTDI_OWNER_GMAIL_APP_PASSWORD=MAT_KHAU_UNG_DUNG_GOOGLE
+```
+
+Để quay lại Resend, đặt `SPORTDI_OWNER_EMAIL_PROVIDER=resend` hoặc bỏ dòng này. Email chứa mã xác thực. Người dùng nhập mã ngay trên trang Web đã mở.
+
+Khối SQL ở mục **Quyền MySQL** đã cấp quyền ghi `role` và `status` cho máy mới. Nếu tài khoản backend đã được tạo theo hướng dẫn cũ, bổ sung hai quyền này trước khi thử đăng ký chủ sân.
+
+```sql
+GRANT INSERT (role, status) ON sports_court_booking.USERS TO 'courtpulse_app'@'localhost';
+```
+
+Trên trang đăng nhập, chọn **Chủ sân → Đăng ký tài khoản chủ sân**, nhập email rồi điền mã 8 chữ số, họ tên, số điện thoại và mật khẩu ngay trên trang. Sau khi hoàn tất, tài khoản xuất hiện trong **Tài khoản → Chủ sân chờ duyệt**. Chủ sân đăng nhập được sau khi Admin duyệt. Mã dùng một lần, hết hạn sau 15 phút hoặc sau 5 lần nhập sai. Người dùng có thể yêu cầu mã mới sau 60 giây. Các yêu cầu đang chờ được giữ trong bộ nhớ của tiến trình Express. Sau khi khởi động lại hoặc đổi tiến trình, yêu cầu mã mới.
+
+Luồng này xác thực quyền truy cập email. Số điện thoại dùng làm thông tin liên hệ. API đăng ký người chơi của App tiếp tục dùng `/api/auth/register`.
+
+Để quản trị viên nhận email khi có hồ sơ chủ sân mới, thêm vào `backend/.env`:
+
+```dotenv
+SPORTDI_OWNER_ADMIN_EMAIL=EMAIL_NHAN_THONG_BAO
+SPORTDI_OWNER_ADMIN_URL=http://localhost:3000
+```
+
+Email thông báo chỉ gửi sau khi xác thực mã và lưu thành công tài khoản chờ duyệt. `SPORTDI_OWNER_ADMIN_URL` là địa chỉ khu quản lý mà quản trị viên truy cập được. Có thể bỏ biến URL để thư chỉ hướng dẫn đến mục **Tài khoản → Chủ sân chờ duyệt**. Nếu gửi thư lỗi, hồ sơ vẫn có trong danh sách này. Thông báo dùng cùng cấu hình Gmail hoặc Resend với mã xác thực.
+
+Khi quản trị viên duyệt thành công, Sportdi gửi email cho chủ sân ở địa chỉ đăng ký để báo có thể đăng nhập. Có thể đặt `SPORTDI_OWNER_LOGIN_URL` thành địa chỉ Web nơi chủ sân thực sự đăng nhập được. Nếu chưa cấu hình URL, thư hướng dẫn chủ sân mở khu đăng nhập quản lý trên Web. Trạng thái đã duyệt vẫn được lưu nếu dịch vụ gửi email gặp lỗi.
+
+## Ghi chép từ phiên bản CourtPulse
+
+Các phần mô tả giao diện người chơi, thanh toán và đối soát bên dưới là tài liệu lịch sử của CourtPulse. Hướng dẫn Web Sportdi hiện tại nằm trong mục [Bàn giao Web Owner/Admin](#bàn-giao-web-owneradmin).
 
 ## Hạng mục giao diện cho báo cáo (phiên bản React trước đây)
 
@@ -96,38 +312,9 @@ API hỗ trợ gồm `GET /api/bookings/transfer-options/:facilityId`, `GET /api
 
 ## Chạy backend trên Windows
 
-1. Chuẩn bị Node.js và MySQL 8.4.
-2. Đăng nhập MySQL và nhập file `csdl.sql` vào cơ sở dữ liệu mới.
-   File này tạo cơ sở dữ liệu `sports_court_booking`.
-3. Tạo tài khoản MySQL cho ứng dụng và cấp quyền theo mục Quyền MySQL bên dưới.
-4. Tạo file `.env` trong thư mục `backend` với các biến sau.
+Cài đặt, cấu hình `.env` và khởi động Express theo mục [Bắt đầu từ máy Windows mới](#bắt-đầu-từ-máy-windows-mới). Dùng các câu lệnh dưới đây ở bước cấp quyền, hoặc dùng mục nâng cấp nếu cơ sở dữ liệu đã có từ trước.
 
-   ```dotenv
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_USER=courtpulse_app
-   DB_PASSWORD=THAY_BANG_MAT_KHAU_MYSQL_CUA_UNG_DUNG
-   DB_NAME=sports_court_booking
-   SESSION_SECRET=THAY_BANG_KHOA_KY_PHIEN_RIENG
-   ```
-
-   Thay các giá trị mẫu bằng thông tin trên máy của bạn. Giữ file `.env` cục bộ.
-
-5. Từ thư mục gốc của repo, chạy lần lượt trong PowerShell.
-
-   ```powershell
-   Set-Location backend
-   npm.cmd ci
-   npm.cmd start
-   ```
-
-   `npm.cmd ci` cài đúng các phiên bản thư viện đã khóa trong `package-lock.json`.
-   `npm.cmd start` nạp `.env` và khởi động Express trên cổng `3000`.
-
-6. Mở `http://localhost:3000/api/health`. Backend kết nối MySQL thành công khi
-   API trả `{"status":"ok","database":"connected"}`.
-
-   ### Quyền MySQL
+### Quyền MySQL
 
 Sau khi nhập `csdl.sql`, đăng nhập MySQL bằng tài khoản quản trị để tạo
 tài khoản ứng dụng. Thay `MAT_KHAU_RIENG_CUA_BACKEND` bằng mật khẩu riêng
@@ -140,7 +327,7 @@ IDENTIFIED BY 'MAT_KHAU_RIENG_CUA_BACKEND';
 GRANT SELECT ON sports_court_booking.*
 TO 'courtpulse_app'@'localhost';
 
-GRANT INSERT (full_name, email, phone, password_hash),
+GRANT INSERT (full_name, email, phone, password_hash, role, status),
       UPDATE (status)
 ON sports_court_booking.USERS
 TO 'courtpulse_app'@'localhost';

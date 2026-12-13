@@ -1,8 +1,19 @@
 const express = require("express");
 const db = require("../../config/db");
 const requireAuth = require("../../middleware/requireAuth");
+const createOwnerRegistration = require("./owner-registration.routes");
+const { sendOwnerApprovedNotice } = require("./owner-verification-email");
 
 const router = express.Router();
+router.use("/owner-registration", createOwnerRegistration());
+
+async function notifyApprovedOwner(userId) {
+  const [[owner]] = await db.execute(`
+    SELECT full_name AS name, email FROM USERS
+    WHERE user_id = ? AND role = 'OWNER' AND status = 'Active' AND deleted_at IS NULL
+  `, [userId]);
+  if (owner) await sendOwnerApprovedNotice(owner);
+}
 
 router.get("/users", requireAuth, async (request, response) => {
   if (request.user.role !== "ADMIN") {
@@ -118,6 +129,9 @@ router.patch(
         });
       }
 
+      void notifyApprovedOwner(userId).catch(error => {
+        console.error("Không gửi được email báo chủ sân đã duyệt:", error.code || error.name);
+      });
       return response.json({
         message: "Đã duyệt tài khoản chủ sân.",
         status: "Active",
