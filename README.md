@@ -1,5 +1,7 @@
 # Sportdi
 
+> Bản tích hợp đang chờ nghiệm thu: xem [báo cáo review và cách chạy Web + App](docs/integration-review.md). Luồng đặt sân MVP không thanh toán.
+
 Sportdi hỗ trợ quản lý và đặt sân thể thao tại Hà Nội. Web dành cho chủ sân và quản trị viên. Người chơi tìm sân, đặt sân và xem lịch trên App. Luồng Sportdi bỏ bước thanh toán online.
 
 - [Cài và mở Web trên máy Windows mới](#bắt-đầu-từ-máy-windows-mới)

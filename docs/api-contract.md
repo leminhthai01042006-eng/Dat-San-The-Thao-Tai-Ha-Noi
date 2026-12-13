@@ -1,6 +1,6 @@
 # Sportdi — API Contract Nghiệp vụ Đặt sân (Core Booking v2.0)
 
-Phụ trách: **Vũ Gia Huy** (`feature/core-booking`)  
+Phụ trách: **Vũ Gia Huy** (`feature/core-booking`)
 Áp dụng cho: Backend Express (`backend/src/`), MySQL 8.4 (`csdl.sql`, `backend/migrations/003_booking_no_payment.sql`), Web Owner (`feature/web-owner`), App Booking (`feature/app-booking`), App History (`feature/app-history`).
 
 Base URL ví dụ: `http://<IP_MAY>:3000/api` (không lặp `/api` hai lần).
