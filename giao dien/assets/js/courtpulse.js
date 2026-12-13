@@ -4,6 +4,38 @@ const body = byId('panel-body');
 const feedback = byId('feedback');
 const account = byId('account');
 
+const landingHeader = byId('header');
+const landingSections = [...document.querySelectorAll('#landing > main > section[id], #site-footer')];
+let menuThemeFrame = 0;
+
+function syncMenuTheme() {
+  if (menuThemeFrame) return;
+  menuThemeFrame = requestAnimationFrame(() => {
+    menuThemeFrame = 0;
+    if (!landingHeader.offsetHeight) return;
+    // Look just below the menu, past the gap left by in-page links.
+    const sampleY = landingHeader.getBoundingClientRect().bottom + 12;
+    const section = landingSections.find(item => {
+      const bounds = item.getBoundingClientRect();
+      return bounds.top <= sampleY && bounds.bottom > sampleY;
+    });
+    const sectionId = section?.id ?? 'hero';
+    const theme = sectionId === 'hero' && window.scrollY < 24 ? 'cover'
+      : ['hero', 'work-process', 'sports'].includes(sectionId) ? 'navy' : 'ink';
+    if (landingHeader.dataset.theme !== theme) landingHeader.dataset.theme = theme;
+  });
+}
+
+new ResizeObserver(([entry]) => {
+  const height = entry.target.offsetHeight;
+  if (height > 0) {
+    entry.target.parentElement.style.setProperty('--topbar-height', height + 'px');
+  }
+  syncMenuTheme();
+}).observe(landingHeader);
+window.addEventListener('scroll', syncMenuTheme, {passive:true});
+window.addEventListener('resize', syncMenuTheme);
+
 const coverProgress = byId('cover-progress');
 const coverButtons = [...coverProgress.querySelectorAll('button')];
 const coverSlides = byId('hero').querySelectorAll('.cover-slide');
@@ -19,6 +51,7 @@ function showCover(index) {
   if (index === coverIndex) return;
   coverButtons[coverIndex].removeAttribute('aria-current');
   coverIndex = index;
+  syncMenuTheme();
   coverButtons[index].setAttribute('aria-current', 'true');
   coverSlides.forEach((slide, index) => slide.classList.toggle('is-visible', coverIndex === index + 1));
   coverCopy.forEach((panel, index) => { panel.inert = coverIndex !== index; });
@@ -37,12 +70,13 @@ syncCoverProgress();
 
 if ('IntersectionObserver' in window) {
   const revealSections = document.querySelectorAll([
-    '#hero .cover-inner',
+    '#hero .cover-copy',
     '#about .section-title', '.about-panel',
     '#why-us-title', '.why-us-intro', '.why-us-options details', '.why-us-visual',
     '#booking-comparison-title', '.comparison-card',
-    '#work-process .section-title',
-    '#sports .section-title', '#sports .sport', '.footer-grid', '.footer-bottom',
+    '#work-process .section-title', '.process-question', '.process-choices',
+    '.process-panel-head', '.process-steps li', '.process-role-footer',
+    '#sports .section-title', '#sports .sport', '.footer-intro', '.footer-links', '.footer-bottom',
   ].join(', '));
   const revealObserver = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -58,6 +92,8 @@ if ('IntersectionObserver' in window) {
 
   for (const section of revealSections) {
     section.classList.add('scroll-reveal');
+    // Start the first cover in the same position as a returning slide.
+    if (section.classList.contains('cover-copy')) section.classList.add('reveal-pending');
     revealObserver.observe(section);
   }
 }
@@ -257,21 +293,26 @@ function button(text, action, cls = 'action') {
 }
 function openPanel(title) {
   panelVersion++;
-  byId('panel-title').textContent = title;
+  const panelTitle = byId('panel-title');
+  const newStep = !panel.open || panelTitle.textContent !== title;
+  panel.classList.toggle('panel-enter', newStep);
+  panelTitle.textContent = title;
   body.replaceChildren();
   feedback.textContent = '';
-  if (panel.open) {
-    sportdiMotion.enter(body, {distance:5, duration:.16});
-  } else {
+  if (!panel.open) {
     panel.showModal();
     sportdiMotion.enter(panel, {distance:10});
+  } else if (newStep) {
+    sportdiMotion.enter(body, {distance:5, duration:.16});
   }
+  if (newStep) sportdiMotion.enter(panelTitle, {distance:16, duration:.5});
 }
 byId('close').onclick = () => panel.close();
 panel.addEventListener('close', () => {
   if (panel.open) return;
   panelVersion++;
   sportdiMotion.cancel(panel);
+  sportdiMotion.cancel(byId('panel-title'));
   sportdiMotion.cancel(body);
 });
 function setUser(value, {refreshChart = true} = {}) {

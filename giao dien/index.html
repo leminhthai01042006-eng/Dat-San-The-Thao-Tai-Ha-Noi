@@ -9,12 +9,12 @@
   <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.css">
   <!-- Adapted from Arsha by BootstrapMade. https://bootstrapmade.com/arsha-free-bootstrap-html-template-corporate/ -->
   <link rel="stylesheet" href="/assets/css/main.css">
-  <link rel="stylesheet" href="/assets/css/courtpulse.css?v=admin-chart">
-  <link rel="stylesheet" href="/assets/css/management.css?v=owner-cash-flow">
+  <link rel="stylesheet" href="/assets/css/courtpulse.css?v=web-reveal">
+  <link rel="stylesheet" href="/assets/css/management.css?v=web-reveal">
   <script src="/assets/vendor/motion/motion-mini.min.js" defer></script>
   <script src="/assets/js/sportdi-motion.js" defer></script>
-  <script src="/assets/js/courtpulse.js?v=facility-sport" defer></script>
-  <script src="/assets/js/management.js?v=owner-cash-flow" defer></script>
+  <script src="/assets/js/courtpulse.js?v=web-reveal" defer></script>
+  <script src="/assets/js/management.js?v=web-reveal" defer></script>
 </head>
 <body>
 <section id="management" class="management" aria-labelledby="management-heading" hidden>
@@ -58,7 +58,7 @@
     </div>
   </section>
 <div id="landing" class="cp">
-<header id="header"><div class="container topbar">
+<header id="header" data-theme="cover"><div class="container topbar">
   <a class="brand" href="#hero" aria-label="Sportdi, trang chủ"><img class="sportdi-logo" src="/assets/img/sportdi-logo.png" alt="" width="168" height="64"></a>
   <nav aria-label="Điều hướng chính">
     <a href="#hero">Trang chính</a>
@@ -77,17 +77,17 @@
   <div class="container cover-inner">
     <div class="cover-copy">
       <div class="cover-feature" id="cover-default-copy">
-        <h1>QUẢN LÝ SÂN THỂ THAO<br><em>CHO CHỦ SÂN VÀ ADMIN</em></h1>
+        <h1><span>Quản lý sân thể thao</span> <span>cho chủ sân</span> <em>và admin</em></h1>
         <p class="intro">Chủ sân thiết lập cụm sân, xử lý đơn từ App Sportdi và xem lịch đặt của khách. Quản trị viên duyệt và quản lý tài khoản chủ sân.</p>
         <a class="jump" id="hero-login" href="#quan-ly" hidden>Đăng nhập quản lý <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
       </div>
       <div class="cover-feature" id="cover-tech-copy" inert>
         <p class="location"><i class="bi bi-geo-alt-fill"></i> HÀ NỘI, VIỆT NAM</p>
-        <h1>TỪ APP SPORTDI<br><em>ĐẾN LỊCH CỦA CHỦ SÂN</em></h1>
+        <h1><span>Từ App Sportdi</span> <span>đến lịch của</span> <em>chủ sân</em></h1>
         <p class="intro">Khi khách đặt sân trên App Sportdi, đơn xuất hiện trong khu quản lý để chủ sân theo dõi hoặc xử lý.</p>
       </div>
       <div class="cover-feature" id="cover-ribbons-copy" inert>
-        <h1>QUẢN LÝ TÀI KHOẢN<br><em>THEO ĐÚNG VAI TRÒ</em></h1>
+        <h1><span>Quản lý tài khoản</span> <span>theo đúng</span> <em>vai trò</em></h1>
         <p class="intro">Quản trị viên kiểm duyệt chủ sân và quản lý quyền truy cập tài khoản trên Sportdi.</p>
       </div>
     </div>
@@ -103,9 +103,9 @@
     <div class="section-title">
       <h2 id="about-title">Về chúng tôi</h2>
     </div>
-    <div class="row g-3">
-      <div class="col-md-6">
-        <article class="about-panel">
+    <div class="about-roles">
+      <article class="about-panel">
+        <div class="about-copy">
           <h3><i class="bi bi-building" aria-hidden="true"></i> Dành cho chủ sân</h3>
           <p>Sportdi giúp chủ sân quản lý thông tin cụm sân, cập nhật giờ mở cửa và công bố giá thuê cho từng sân. Khi một sân cần bảo trì, chủ sân có thể đổi trạng thái để khách biết sân đang tạm ngừng nhận lịch.</p>
           <ul>
@@ -117,25 +117,27 @@
             <summary class="read-more">Tìm hiểu thêm <i class="bi bi-arrow-right" aria-hidden="true"></i></summary>
             <p>Chủ sân có thể bật yêu cầu duyệt cho từng sân. Khi khách gửi yêu cầu, chủ sân xem khung giờ rồi xác nhận hoặc từ chối lượt đặt.</p>
           </details>
-        </article>
-      </div>
-      <div class="col-md-6">
-        <article class="about-panel">
+        </div>
+        <img class="about-visual" src="/assets/img/courtpulse/owner-workspace.png" alt="" loading="lazy" decoding="async">
+      </article>
+      <article class="about-panel">
+        <div class="about-copy">
           <h3><i class="bi bi-shield-check" aria-hidden="true"></i> Dành cho quản trị viên</h3>
           <p>Quản trị viên kiểm tra danh sách tài khoản và duyệt chủ sân đủ điều kiện sử dụng Web quản lý.</p>
           <ul>
             <li><i class="bi bi-person-check" aria-hidden="true"></i> Duyệt tài khoản chủ sân đang chờ.</li>
             <li><i class="bi bi-lock" aria-hidden="true"></i> Khóa và mở khóa tài khoản khi cần.</li>
           </ul>
-        </article>
-      </div>
+        </div>
+        <img class="about-visual" src="/assets/img/why-us.png" width="1200" height="900" alt="" loading="lazy" decoding="async">
+      </article>
     </div>
   </div>
 </section>
 <section id="why-us" class="why-us" aria-labelledby="why-us-title">
   <div class="container">
-    <div class="row align-items-center gx-lg-5 gy-4">
-      <div class="col-lg-7">
+    <div class="why-us-layout">
+      <div>
         <h2 id="why-us-title">Vì sao chọn Sportdi?</h2>
         <p class="why-us-intro">Chủ sân và quản trị viên có khu vực làm việc riêng theo quyền của tài khoản.</p>
         <div class="why-us-options">
@@ -153,12 +155,9 @@
           </details>
         </div>
       </div>
-      <div class="col-lg-5">
-        <div class="why-us-visual" aria-hidden="true">
-          <img src="assets/img/why-us.png" width="1200" height="900" class="img-fluid why-us-image" alt="" loading="lazy" decoding="async">
-          <img src="assets/img/courtpulse/volleyball.jpg" class="why-us-photo" alt="" loading="lazy" decoding="async">
-          <i class="bi bi-activity why-us-mark"></i>
-        </div>
+      <div class="why-us-visual" aria-hidden="true">
+        <img src="/assets/img/courtpulse/volleyball.jpg" class="why-us-photo" alt="" loading="lazy" decoding="async">
+        <i class="bi bi-activity why-us-mark"></i>
       </div>
     </div>
     <div class="booking-comparison" aria-labelledby="booking-comparison-title">
@@ -279,7 +278,7 @@
 <section id="sports" class="booking-sports" aria-labelledby="booking-sports-title">
   <div class="container">
     <div class="section-title">
-      <h2 id="booking-sports-title">THÊM SÂN THEO MÔN</h2>
+      <h2 id="booking-sports-title">Thêm sân theo môn</h2>
       <p>Chọn một môn để vào khu quản lý, tạo cụm sân hoặc thêm sân theo môn đó.</p>
     </div>
     <div class="sport-grid">

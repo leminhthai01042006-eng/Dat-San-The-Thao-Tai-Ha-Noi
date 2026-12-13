@@ -90,6 +90,7 @@
   let customerSearch = '';
   let customerFacilityId = '';
   let displayedScreen = '';
+  let textObserver;
   let overviewObserver;
   let priceObserver;
 
@@ -288,6 +289,7 @@
       return add;
     }
     pageActions.append(addFacilityButton());
+    observeText(pageActions.firstElementChild);
     if (!facilities.length) {
       const empty = el('div', undefined, 'management-empty');
       const court = el('div', undefined, 'management-court-art');
@@ -318,6 +320,7 @@
       managementButton('Sửa cụm sân', () => editFacility(facility)),
     ));
     outlet.replaceChildren(toolbar, summary);
+    observeText(toolbar, summary);
     if (!active) {
       outlet.append(state(requestedSport ? 'Hãy tạo một cụm sân hoạt động để thêm sân theo môn đã chọn.' :
         'API hiện tại chỉ trả danh sách sân con của cụm đang hoạt động.'));
@@ -641,6 +644,7 @@
     period.onchange = () => { cashFlowDays = period.value; render(); };
     controls.append(managementButton('Làm mới', () => render()));
     outlet.prepend(controls);
+    observeText(controls);
 
     const [report, confirmed] = await Promise.all([
       api('/bookings/revenue?days=' + cashFlowDays),
@@ -994,6 +998,7 @@
         if (current !== version) return;
         const verify = ownerVerificationForm(current, address, result.challenge_id);
         description.textContent = `Nhập mã 8 chữ số đã gửi đến ${address} rồi điền thông tin đăng ký.`;
+        sportdiMotion.enter(description, {distance:16, duration:.55});
         showNotice(result.message);
         form.replaceWith(verify);
         verify.elements.code.focus();
@@ -1073,10 +1078,48 @@
     }
   }
 
-  function animateScreen(screen, content) {
-    if (screen === displayedScreen) return;
+  function animateScreen(screen) {
+    if (screen === displayedScreen) return false;
     displayedScreen = screen;
-    sportdiMotion.enter(content);
+    sportdiMotion.enter(heading, {distance:24, duration:.62});
+    if (description.textContent) {
+      sportdiMotion.enter(description, {distance:16, duration:.56, delay:.1});
+    }
+    return true;
+  }
+
+  // Only observe the initial results for a page. Searching and filtering stay instant.
+  function createTextObserver() {
+    if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    return new IntersectionObserver((entries, observer) => {
+      let index = 0;
+      for (const {target, isIntersecting} of entries) {
+        if (!isIntersecting || !target.isConnected) continue;
+        observer.unobserve(target);
+        target.removeAttribute('data-text-pending');
+        target.style.setProperty('--text-delay', Math.min(index++, 5) * 65 + 'ms');
+        target.classList.add('text-enter');
+      }
+    });
+  }
+
+  function observeText(...blocks) {
+    if (!textObserver) return;
+    for (const block of blocks) {
+      if (block.matches('.text-enter, [data-text-pending]')) continue;
+      block.setAttribute('data-text-pending', '');
+      textObserver.observe(block);
+    }
+  }
+
+  function revealView() {
+    observeText(...pageActions.children, ...outlet.querySelectorAll([
+      ':scope > .management-toolbar', ':scope > .management-count',
+      ':scope > .management-section-heading', ':scope > .management-subheading',
+      ':scope > .management-state', '.management-empty > :not(.management-court-art)',
+      '.management-list > article', '.customer-scope', '.customer-result-count', '.customer-row',
+      '.cash-flow-note', '#management-price-title',
+    ].join(',')));
   }
 
   function render(focusHeading = false, message = '', isError = false) {
@@ -1084,6 +1127,8 @@
     pageActions.replaceChildren();
     overviewObserver?.disconnect();
     priceObserver?.disconnect();
+    textObserver?.disconnect();
+    textObserver = undefined;
     const hash = ['#dat-san', '#finder-area'].includes(location.hash) ? '#hero' : location.hash;
     if (hash !== location.hash) history.replaceState(null, '', hash);
     const show = hash === '#quan-ly' || hash.startsWith('#quan-ly/');
@@ -1097,7 +1142,6 @@
     landing.hidden = show;
     syncCoverProgress();
     if (!show) {
-      sportdiMotion.cancel(outlet);
       outlet.replaceChildren();
       byId('management-account').replaceChildren();
       if (wasManaging) {
@@ -1106,12 +1150,11 @@
         target.scrollIntoView({block:'start'});
         loadProcessSummary();
       }
-      if (wasManaging) animateScreen('landing', landingCover);
-      else displayedScreen = 'landing';
+      displayedScreen = 'landing';
+      if (wasManaging) sportdiMotion.enter(landingCover);
       return;
     }
     sportdiMotion.cancel(landingCover);
-    sportdiMotion.cancel(outlet);
     showNotice(message, isError);
     const oldVerificationLink = hash.split('?')[0] === '#quan-ly/xac-thuc-chu-san';
     if (hash === ownerRegistrationRoute || oldVerificationLink) {
@@ -1127,7 +1170,7 @@
       back.href = routes.facilities;
       outlet.replaceChildren(ownerRegistrationForm(current), back);
       if (focusHeading) heading.focus();
-      animateScreen(ownerRegistrationRoute, outlet);
+      animateScreen(ownerRegistrationRoute);
       return;
     }
     const role = user?.role;
@@ -1169,7 +1212,7 @@
       homeLink.href = '#hero';
       outlet.append(homeLink);
       if (focusHeading) heading.focus();
-      if (ready) animateScreen(user ? 'management-unavailable' : 'management-login', outlet);
+      if (ready) animateScreen(user ? 'management-unavailable' : 'management-login');
       return;
     }
     const selectedSport = addCourtRoutes.get(hash);
@@ -1189,8 +1232,9 @@
     description.textContent = summary;
     outlet.replaceChildren(state('Đang tải dữ liệu…'));
     if (focusHeading) heading.focus();
+    if (animateScreen(route)) textObserver = createTextObserver();
     view(current, requestedSport).then(() => {
-      if (current === version) animateScreen(route, outlet);
+      if (current === version && textObserver) revealView();
     }).catch(error => {
       if (current !== version) return;
       if (error.status === 401) { handleError(error, current); return; }

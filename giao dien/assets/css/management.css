@@ -114,6 +114,35 @@ a { text-decoration: none; }
 }
 .management-sidebar button:disabled { opacity: .7; }
 
+/* Use the landing page's text reveal with less travel for dense forms and lists. */
+@media (prefers-reduced-motion: no-preference) {
+  .management, #panel { --rise-distance: 16px; }
+  .management [data-text-pending]:not(:focus-within) { opacity: 0; }
+  .management .text-enter,
+  .management-sidebar :is(.management-profile, nav a, .management-sidebar-exits),
+  .management-guest-form > :is(label, fieldset, button, .management-actions),
+  .management.is-guest :is(.guest-booking-link, .management-state),
+  :where(#panel[open].panel-enter #panel-body) > :is(label, strong, p, button),
+  :where(#panel[open]) :is(.customer-history-contact, .customer-history-entry),
+  :where(#panel[open] form) > :is(label, fieldset, button, .management-actions) {
+    animation: sportdi-text-rise .56s cubic-bezier(.18,.78,.22,1) var(--text-delay, 0ms) backwards;
+  }
+  .management-sidebar nav a { --text-delay: 90ms; }
+  .management-sidebar nav a:nth-child(2 of :not([hidden])) { --text-delay: 150ms; }
+  .management-sidebar nav a:nth-child(3 of :not([hidden])) { --text-delay: 210ms; }
+  .management-sidebar nav a:nth-child(4 of :not([hidden])) { --text-delay: 270ms; }
+  .management-sidebar-exits, .guest-booking-link { --text-delay: 320ms; }
+  .management-guest-form { --text-delay: 150ms; }
+  #panel-body { --text-delay: 70ms; }
+  :is(.management-guest-form, #panel-body form, .customer-history-list) > :nth-child(2) { --text-delay: 180ms; }
+  :is(.management-guest-form, #panel-body form, .customer-history-list) > :nth-child(3) { --text-delay: 240ms; }
+  :is(.management-guest-form, #panel-body form, .customer-history-list) > :nth-child(n+4) { --text-delay: 300ms; }
+  :is(.management, #panel) :is(a, button, label, fieldset, .text-enter):focus-within {
+    animation-delay: 0s;
+    animation-duration: 0s;
+  }
+}
+
 @media (min-width: 951px) {
   .management-sidebar {
     position: sticky;
