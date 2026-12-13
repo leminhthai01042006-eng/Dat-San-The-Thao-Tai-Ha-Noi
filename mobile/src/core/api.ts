@@ -11,8 +11,12 @@ export type RequestOptions = {
   timeoutMs?: number;
 };
 
-const listeners = new Set<() => void>();
-export function onUnauthorized(listener: () => void) {
+let sessionRevision = 0;
+const listeners = new Set<(path: string) => void>();
+export const getSessionRevision = () => sessionRevision;
+export const advanceSessionRevision = () => { sessionRevision += 1; };
+
+export function onUnauthorized(listener: (path: string) => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
@@ -22,10 +26,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (!base || !/^https?:\/\/[^/?#]+\/api$/.test(base)) {
     throw new ApiError(0, 'Kiểm tra EXPO_PUBLIC_API_URL trong mobile/.env.', 'CONFIG');
   }
-  if (!path.startsWith('/') || path.startsWith('//') || /^\/api(?:\/|$)/.test(path)) {
+  const pathname = path.split('?')[0];
+  if (!pathname.startsWith('/') || pathname.startsWith('//') || /^\/api(?:\/|$)/.test(pathname)) {
     throw new ApiError(0, 'Đường dẫn API không hợp lệ.', 'PATH');
   }
   const controller = new AbortController();
+  const revision = getSessionRevision();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 12000);
   try {
     const response = await fetch(base + path, {
@@ -36,7 +42,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
     });
-    if (response.status === 401) listeners.forEach(listener => listener());
+    // Requests from a previous session must not sign out a newly verified user.
+    if (response.status === 401 && revision === getSessionRevision() &&
+        pathname !== '/auth/login' && pathname !== '/auth/logout') {
+      listeners.forEach(listener => listener(pathname));
+    }
     if (response.status === 204) return undefined as T;
     let data;
     try {
