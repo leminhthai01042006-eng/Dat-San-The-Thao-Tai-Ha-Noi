@@ -781,6 +781,7 @@ a { text-decoration: none; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .dialog-head h2 { margin: 0; font-size: 1.45rem; letter-spacing: -.025em; }
 #panel label { margin-bottom: 11px; }
+.court-facility-filter-status { color: var(--management-muted); margin: 0 0 12px; }
 #panel-body .item {
   display: flex;
   flex-wrap: wrap;

@@ -393,6 +393,56 @@ function describeCourtSport(code) {
   return courtSportDescriptions[code] ?? '';
 }
 
+// Nghị quyết 1656/NQ-UBTVQH15, Điều 1, khoản 1–51.
+const hanoiWards = Object.freeze([
+  'Hoàn Kiếm', 'Cửa Nam', 'Ba Đình', 'Ngọc Hà', 'Giảng Võ', 'Hai Bà Trưng',
+  'Vĩnh Tuy', 'Bạch Mai', 'Đống Đa', 'Kim Liên', 'Văn Miếu - Quốc Tử Giám',
+  'Láng', 'Ô Chợ Dừa', 'Hồng Hà', 'Lĩnh Nam', 'Hoàng Mai', 'Vĩnh Hưng',
+  'Tương Mai', 'Định Công', 'Hoàng Liệt', 'Yên Sở', 'Thanh Xuân', 'Khương Đình',
+  'Phương Liệt', 'Cầu Giấy', 'Nghĩa Đô', 'Yên Hòa', 'Tây Hồ', 'Phú Thượng',
+  'Tây Tựu', 'Phú Diễn', 'Xuân Đỉnh', 'Đông Ngạc', 'Thượng Cát', 'Từ Liêm',
+  'Xuân Phương', 'Tây Mỗ', 'Đại Mỗ', 'Long Biên', 'Bồ Đề', 'Việt Hưng',
+  'Phúc Lợi', 'Hà Đông', 'Dương Nội', 'Yên Nghĩa', 'Phú Lương', 'Kiến Hưng',
+  'Thanh Liệt', 'Chương Mỹ', 'Sơn Tây', 'Tùng Thiện',
+].sort(new Intl.Collator('vi').compare));
+
+function areaKey(value = '') {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function isHanoi(city) {
+  return ['ha noi', 'thanh pho ha noi', 'tp ha noi', 'hanoi'].includes(areaKey(city ?? ''));
+}
+
+function facilityWard(facility) {
+  if (!isHanoi(facility.city)) return '';
+  return areaKey(facility.district ?? '').replace(/^(phuong|p) /, '');
+}
+
+function courtFacilityPicker(form, facilities, selectedFacility) {
+  const ward = labeledField(form, 'Lọc cụm sân theo phường Hà Nội', el('select'));
+  ward.add(new Option('Tất cả khu vực', ''));
+  hanoiWards.forEach(name => ward.add(new Option(name, areaKey(name))));
+  const facility = labeledField(form, 'Cụm sân', el('select'));
+  facility.required = true;
+  const status = el('p', undefined, 'court-facility-filter-status');
+  status.setAttribute('role', 'status');
+  form.append(status);
+
+  function updateFacilities(preferred) {
+    const matches = facilities.filter(item => !ward.value || facilityWard(item) === ward.value);
+    facility.replaceChildren(...matches.map(item => new Option(item.facility_name, item.facility_id)));
+    if (matches.some(item => String(item.facility_id) === String(preferred))) facility.value = String(preferred);
+    if (!matches.length) facility.add(new Option('Không có cụm sân', ''));
+    status.hidden = matches.length > 0;
+    status.textContent = matches.length ? '' : 'Bạn chưa có cụm sân đang hoạt động ở phường này. Hãy chọn phường khác hoặc thêm cụm sân.';
+  }
+  ward.addEventListener('change', () => updateFacilities(facility.value));
+  updateFacilities(selectedFacility);
+  return facility;
+}
+
 async function createCourtPanel({selectedFacility, sportCode, onCreated} = {}) {
   openPanel('Thêm sân');
   const version = panelVersion;
@@ -405,11 +455,7 @@ async function createCourtPanel({selectedFacility, sportCode, onCreated} = {}) {
       return;
     }
     const form = el('form');
-    const facility = labeledField(form,'Cụm sân',el('select'));
-    activeFacilities.forEach(f=>facility.add(new Option(f.facility_name,f.facility_id)));
-    if (selectedFacility != null && activeFacilities.some(f => String(f.facility_id) === String(selectedFacility))) {
-      facility.value = String(selectedFacility);
-    }
+    const facility = courtFacilityPicker(form, activeFacilities, selectedFacility);
     const sport = labeledField(form,'Môn thể thao',el('select'));
     sports.forEach(s=>sport.add(new Option(s.name,s.sport_code)));
     if (sportCode) {

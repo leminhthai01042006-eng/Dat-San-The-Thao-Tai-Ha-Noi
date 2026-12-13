@@ -232,6 +232,16 @@
       const address = textField(form, 'Địa chỉ', row.address, 255);
       const district = textField(form, 'Phường / khu vực', row.district, 100);
       const city = textField(form, 'Tỉnh / thành phố', row.city ?? 'Hà Nội', 100);
+      const wardOptions = el('datalist');
+      wardOptions.id = 'facility-hanoi-wards';
+      wardOptions.append(...hanoiWards.map(ward => new Option(ward, ward)));
+      form.append(wardOptions);
+      const updateWardOptions = () => {
+        if (isHanoi(city.value)) district.setAttribute('list', wardOptions.id);
+        else district.removeAttribute('list');
+      };
+      city.addEventListener('input', updateWardOptions);
+      updateWardOptions();
       const hotline = textField(form, 'Điện thoại liên hệ', row.hotline, 16, 'tel');
       hotline.pattern = '\\+?[0-9]{8,15}';
       const image = textField(form, 'URL ảnh cụm sân (không bắt buộc)', row.image_url, 500, 'url', false);
