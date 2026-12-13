@@ -6,6 +6,7 @@ Sportdi hỗ trợ quản lý và đặt sân thể thao tại Hà Nội. Web d�
 - [Tạo tài khoản quản trị và chủ sân demo](#7-tạo-tài-khoản-trên-cơ-sở-dữ-liệu-demo-riêng)
 - [Cấu hình xác thực và thông báo qua email](#bật-đăng-ký-chủ-sân-qua-email)
 - [Tài liệu Word hướng dẫn sử dụng có hình](docs/Huong-dan-su-dung-Sportdi.docx)
+- [Tạo và lọc cụm sân theo phường Hà Nội](#tạo-và-lọc-cụm-sân-theo-phường-hà-nội)
 
 ## Bàn giao Web Owner/Admin
 
@@ -179,6 +180,15 @@ Remove-Variable adminHash, ownerHash, sql
 | Không thấy môn khi thêm sân | Kiểm tra bốn dòng trong bảng `sports` và cột `is_active`. |
 | Đăng nhập bị từ chối | Chọn đúng vai trò, kiểm tra mật khẩu và nhờ Admin xác nhận tài khoản chủ sân đã ở trạng thái hoạt động. |
 | Không nhận mã xác thực | Kiểm tra thư rác, cấu hình gửi, địa chỉ người gửi và lỗi trong PowerShell. Khởi động lại Web sau khi sửa `.env` rồi yêu cầu mã mới. |
+
+### Tạo và lọc cụm sân theo phường Hà Nội
+
+1. Đăng nhập vai trò **Chủ sân**. Mở **Cụm sân → Thêm cụm sân**. Khi **Tỉnh / thành phố** là Hà Nội, gõ tên trong ô **Phường / khu vực** và chọn từ danh sách gợi ý 51 phường. Điền địa chỉ và các thông tin còn lại rồi lưu.
+2. Bấm **Thêm sân**. Trong **Lọc cụm sân theo phường Hà Nội**, chọn phường cần tìm. Ô **Cụm sân** chỉ hiển thị những cụm đang hoạt động thuộc tài khoản của bạn ở phường đã chọn.
+3. Nếu thấy **Không có cụm sân**, chọn phường khác hoặc quay lại **Thêm cụm sân** để tạo cụm trước. Dùng **Tất cả khu vực** để xem lại mọi cụm đang hoạt động của bạn, gồm cả cụm lưu tên khu vực cũ hoặc nằm ngoài Hà Nội.
+4. Chọn cụm trong danh sách, nhập thông tin sân và khung giờ rồi bấm **Lưu sân và lịch cho thuê**.
+
+Danh sách tên phường bám theo [Nghị quyết 1656/NQ-UBTVQH15](https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-1656-nq-ubtvqh15-sap-xep-cac-dvhc-cap-xa-cua-thanh-pho-ha-noi-nam-2025-119250616192433872.htm). Khi sửa cụm sân cũ, có thể chọn lại tên phường hiện hành để tìm bằng bộ lọc mới.
 
 ### Kiểm thử bàn giao
 
