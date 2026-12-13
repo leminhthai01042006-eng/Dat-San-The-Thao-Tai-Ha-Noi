@@ -1,5 +1,5 @@
 export type Sport = { sport_code: string; name: string };
-export type Facility = { facility_id: number; facility_name: string; address: string; district: string; image_url?: string | null; cancel_before_minutes?: number | null };
+export type Facility = { facility_id: number; facility_name: string; city?: string | null; latitude?: string | number | null; longitude?: string | number | null; address: string; district: string; image_url?: string | null; cancel_before_minutes?: number | null };
 export type Court = { court_id: number; court_name: string; sport_type: string; price_per_hour: number | string; status: string; requires_approval: boolean | number; image_url?: string | null };
 export type Result = Omit<Court, 'status'> & Facility & { rental_amount: number | string; minutes: number };
 export const validId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
