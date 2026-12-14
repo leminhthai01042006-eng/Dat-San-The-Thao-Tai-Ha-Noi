@@ -124,7 +124,7 @@ a { text-decoration: none; }
   .management.is-guest :is(.guest-booking-link, .management-state),
   :where(#panel[open].panel-enter #panel-body) > :is(label, strong, p, button),
   :where(#panel[open]) :is(.customer-history-contact, .customer-history-entry),
-  :where(#panel[open] form) > :is(label, fieldset, button, .management-actions) {
+  :where(#panel[open] form) > :is(label, fieldset, button, .management-actions, #facility-pin-help, .facility-maps-link) {
     animation: sportdi-text-rise .56s cubic-bezier(.18,.78,.22,1) var(--text-delay, 0ms) backwards;
   }
   .management-sidebar nav a { --text-delay: 90ms; }
@@ -766,6 +766,8 @@ a { text-decoration: none; }
 }
 .management-button:is(a, span) { display: inline-flex; align-items: center; gap: 7px; }
 
+.facility-maps-link .bi { margin-inline-end: 0; }
+
 .management.is-management-dark {
   --management-ink: #eff5ff;
   --management-muted: #bacbe3;
@@ -946,6 +948,7 @@ a { text-decoration: none; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .dialog-head h2 { margin: 0; font-size: 1.45rem; letter-spacing: -.025em; }
 #panel label { margin-bottom: 11px; }
+#panel .facility-maps-link { width: fit-content; margin-bottom: 12px; }
 .court-facility-filter-status { color: var(--management-muted); margin: 0 0 12px; }
 #panel-body .item {
   display: flex;

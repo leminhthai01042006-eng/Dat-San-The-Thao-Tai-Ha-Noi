@@ -132,6 +132,68 @@
     return icon ? withControlIcon(control, icon) : control;
   }
 
+  function updateMapsLink(link, query) {
+    link.hidden = !query;
+    if (!query) {
+      link.removeAttribute('href');
+      return;
+    }
+    const url = new URL('https://www.google.com/maps/search/');
+    url.search = new URLSearchParams({api:'1', query}).toString();
+    link.href = url.href;
+  }
+
+  function mapsAddressLink(text) {
+    const link = el('a', text, 'management-button is-secondary facility-maps-link');
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return withControlIcon(link, 'geo-alt');
+  }
+
+  function mapsQuery(address, district, city) {
+    if (!address?.trim()) return '';
+    return [address, district, city].map(part => part?.trim()).filter(Boolean).join(', ');
+  }
+
+  function readCoordinates(value) {
+    const match = /^([+-]?\d{1,3}(?:\.\d{1,7})?)\s*,\s*([+-]?\d{1,3}(?:\.\d{1,7})?)$/.exec(value.trim());
+    if (!match) return null;
+    const latitude = Number(match[1]);
+    const longitude = Number(match[2]);
+    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+    return {latitude, longitude};
+  }
+
+  function coordinatesQuery({latitude, longitude}) {
+    return [latitude, longitude].map(value => value.toFixed(7).replace(/\.?0+$/, '')).join(',');
+  }
+
+  function mapsFields(form, row, address, district, city) {
+    const help = el('p', 'Mở Google Maps, bấm chuột phải vào vị trí sân rồi sao chép cặp tọa độ. Dán vào ô bên dưới và xem lại ghim trước khi lưu.');
+    help.id = 'facility-pin-help';
+    const search = mapsAddressLink('Tìm địa chỉ trên Google Maps');
+    const preview = mapsAddressLink('Xem ghim trên Google Maps');
+    const saved = row.latitude != null && row.longitude != null ? row.latitude + ', ' + row.longitude : '';
+    form.append(search, help);
+    const input = textField(form, 'Tọa độ ghim (vĩ độ, kinh độ)', saved, 40, 'text', false);
+    input.placeholder = '21.028511, 105.804817';
+    input.setAttribute('aria-describedby', help.id);
+    form.append(preview);
+
+    const updateSearch = () => updateMapsLink(search, mapsQuery(address.value, district.value, city.value));
+    const updatePin = () => {
+      const coordinates = readCoordinates(input.value);
+      input.setCustomValidity(input.value.trim() && !coordinates
+        ? 'Nhập vĩ độ và kinh độ, ngăn cách bằng dấu phẩy. Dùng tối đa 7 chữ số thập phân.' : '');
+      updateMapsLink(preview, coordinates ? coordinatesQuery(coordinates) : '');
+    };
+    for (const field of [address, district, city]) field.addEventListener('input', updateSearch);
+    input.addEventListener('input', updatePin);
+    updateSearch();
+    updatePin();
+    return () => readCoordinates(input.value) ?? {latitude:null, longitude:null};
+  }
+
   function group(...children) {
     const node = el('div', undefined, 'management-actions');
     node.append(...children);
@@ -270,6 +332,7 @@
       };
       city.addEventListener('input', updateWardOptions);
       updateWardOptions();
+      const coordinates = mapsFields(form, row, address, district, city);
       const hotline = textField(form, 'Điện thoại liên hệ', row.hotline, 16, 'tel');
       hotline.pattern = '\\+?[0-9]{8,15}';
       const image = textField(form, 'URL ảnh cụm sân (không bắt buộc)', row.image_url, 500, 'url', false);
@@ -284,6 +347,7 @@
       return () => ({
         facility_name:name.value.trim(), address:address.value.trim(),
         district:district.value.trim(), city:city.value.trim(), hotline:hotline.value.trim(),
+        ...coordinates(),
         image_url:image.value.trim() || null,
         ...(cancel.value !== '' && {cancel_before_minutes:Number(cancel.value)}),
         ...(isEdit && {open_time:open.value, close_time:close.value}),
@@ -351,8 +415,14 @@
         Number(facility.is_overnight) ? 'Đóng cửa ngày hôm sau' : '',
         'Hủy trước ' + facility.cancel_before_minutes + ' phút'].filter(Boolean).join(' · ')));
     const active = Number(facility.is_active) === 1;
+    const mapsLink = mapsAddressLink('Xem địa chỉ trên Google Maps');
+    const pin = facility.latitude != null && facility.longitude != null
+      ? readCoordinates(facility.latitude + ',' + facility.longitude) : null;
+    updateMapsLink(mapsLink, pin ? coordinatesQuery(pin)
+      : mapsQuery(facility.address, facility.district, facility.city));
     summary.append(details, group(
       badge(active ? 'Đang hoạt động' : 'Tạm ngừng', active ? 'positive' : 'neutral'),
+      mapsLink,
       managementButton('Sửa cụm sân', () => editFacility(facility), 'secondary', 'pencil-square'),
     ));
     outlet.replaceChildren(toolbar, summary);
