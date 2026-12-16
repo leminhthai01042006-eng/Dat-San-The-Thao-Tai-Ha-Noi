@@ -53,6 +53,26 @@
   guestContent.addEventListener('pointerleave', clearGuestGlow);
   glowPointer.addEventListener('change', clearGuestGlow);
 
+  let glowingManagementFrame;
+  function clearManagementGlow() {
+    glowingManagementFrame?.removeAttribute('data-management-glow');
+    glowingManagementFrame = undefined;
+  }
+
+  outlet.addEventListener('pointermove', event => {
+    if (!workspace.classList.contains('is-management-dark') || !glowPointer.matches || event.pointerType === 'touch') return;
+    const frame = event.target.closest('.management-glow-frame');
+    if (frame !== glowingManagementFrame) clearManagementGlow();
+    if (!frame) return;
+    const bounds = frame.getBoundingClientRect();
+    frame.style.setProperty('--management-glow-x', (event.clientX - bounds.left) + 'px');
+    frame.style.setProperty('--management-glow-y', (event.clientY - bounds.top) + 'px');
+    frame.setAttribute('data-management-glow', '');
+    glowingManagementFrame = frame;
+  }, {passive:true});
+  outlet.addEventListener('pointerleave', clearManagementGlow);
+  glowPointer.addEventListener('change', clearManagementGlow);
+
   const links = workspace.querySelectorAll('[data-management-role]');
   const routes = {
     facilities:'#quan-ly/cum-san',
@@ -100,8 +120,78 @@
     notice.textContent = message;
   }
 
-  function managementButton(text, action, style = 'secondary') {
-    return button(text, action, 'management-button is-' + style);
+  function withControlIcon(control, icon) {
+    const symbol = el('i', undefined, 'bi bi-' + icon);
+    symbol.setAttribute('aria-hidden', 'true');
+    control.prepend(symbol);
+    return control;
+  }
+
+  function managementButton(text, action, style = 'secondary', icon) {
+    const control = button(text, action, 'management-button is-' + style);
+    return icon ? withControlIcon(control, icon) : control;
+  }
+
+  function updateMapsLink(link, query) {
+    link.hidden = !query;
+    if (!query) {
+      link.removeAttribute('href');
+      return;
+    }
+    const url = new URL('https://www.google.com/maps/search/');
+    url.search = new URLSearchParams({api:'1', query}).toString();
+    link.href = url.href;
+  }
+
+  function mapsAddressLink(text) {
+    const link = el('a', text, 'management-button is-secondary facility-maps-link');
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return withControlIcon(link, 'geo-alt');
+  }
+
+  function mapsQuery(address, district, city) {
+    if (!address?.trim()) return '';
+    return [address, district, city].map(part => part?.trim()).filter(Boolean).join(', ');
+  }
+
+  function readCoordinates(value) {
+    const match = /^([+-]?\d{1,3}(?:\.\d{1,7})?)\s*,\s*([+-]?\d{1,3}(?:\.\d{1,7})?)$/.exec(value.trim());
+    if (!match) return null;
+    const latitude = Number(match[1]);
+    const longitude = Number(match[2]);
+    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+    return {latitude, longitude};
+  }
+
+  function coordinatesQuery({latitude, longitude}) {
+    return [latitude, longitude].map(value => value.toFixed(7).replace(/\.?0+$/, '')).join(',');
+  }
+
+  function mapsFields(form, row, address, district, city) {
+    const help = el('p', 'Mở Google Maps, bấm chuột phải vào vị trí sân rồi sao chép cặp tọa độ. Dán vào ô bên dưới và xem lại ghim trước khi lưu.');
+    help.id = 'facility-pin-help';
+    const search = mapsAddressLink('Tìm địa chỉ trên Google Maps');
+    const preview = mapsAddressLink('Xem ghim trên Google Maps');
+    const saved = row.latitude != null && row.longitude != null ? row.latitude + ', ' + row.longitude : '';
+    form.append(search, help);
+    const input = textField(form, 'Tọa độ ghim (vĩ độ, kinh độ)', saved, 40, 'text', false);
+    input.placeholder = '21.028511, 105.804817';
+    input.setAttribute('aria-describedby', help.id);
+    form.append(preview);
+
+    const updateSearch = () => updateMapsLink(search, mapsQuery(address.value, district.value, city.value));
+    const updatePin = () => {
+      const coordinates = readCoordinates(input.value);
+      input.setCustomValidity(input.value.trim() && !coordinates
+        ? 'Nhập vĩ độ và kinh độ, ngăn cách bằng dấu phẩy. Dùng tối đa 7 chữ số thập phân.' : '');
+      updateMapsLink(preview, coordinates ? coordinatesQuery(coordinates) : '');
+    };
+    for (const field of [address, district, city]) field.addEventListener('input', updateSearch);
+    input.addEventListener('input', updatePin);
+    updateSearch();
+    updatePin();
+    return () => readCoordinates(input.value) ?? {latitude:null, longitude:null};
   }
 
   function group(...children) {
@@ -242,6 +332,7 @@
       };
       city.addEventListener('input', updateWardOptions);
       updateWardOptions();
+      const coordinates = mapsFields(form, row, address, district, city);
       const hotline = textField(form, 'Điện thoại liên hệ', row.hotline, 16, 'tel');
       hotline.pattern = '\\+?[0-9]{8,15}';
       const image = textField(form, 'URL ảnh cụm sân (không bắt buộc)', row.image_url, 500, 'url', false);
@@ -256,6 +347,7 @@
       return () => ({
         facility_name:name.value.trim(), address:address.value.trim(),
         district:district.value.trim(), city:city.value.trim(), hotline:hotline.value.trim(),
+        ...coordinates(),
         image_url:image.value.trim() || null,
         ...(cancel.value !== '' && {cancel_before_minutes:Number(cancel.value)}),
         ...(isEdit && {open_time:open.value, close_time:close.value}),
@@ -287,21 +379,17 @@
   async function facilitiesView(current, requestedSport) {
     const [facilities, sports] = await Promise.all([api('/facilities/mine'), api('/facilities/sports')]);
     if (current !== version) return;
-    const toolbar = el('div', undefined, 'management-toolbar management-actions management-facility-picker');
+    const toolbar = el('div', undefined, 'management-toolbar management-facility-picker management-glow-frame');
     const sportNames = new Map(sports.map(row => [row.sport_code, row.name]));
     const sportOptions = [...facilitySportRoutes.keys()]
       .filter(code => sportNames.has(code)).map(code => [code, sportNames.get(code)]);
     function addFacilityButton() {
-      const add = managementButton('Thêm cụm sân', () => editFacility(undefined, sportOptions, requestedSport), 'primary');
-      const plus = el('i', undefined, 'bi bi-plus-lg');
-      plus.setAttribute('aria-hidden', 'true');
-      add.prepend(plus);
-      return add;
+      return managementButton('Thêm cụm sân', () => editFacility(undefined, sportOptions, requestedSport), 'primary', 'plus-lg');
     }
     pageActions.append(addFacilityButton());
     observeText(pageActions.firstElementChild);
     if (!facilities.length) {
-      const empty = el('div', undefined, 'management-empty');
+      const empty = el('div', undefined, 'management-empty management-glow-frame');
       const court = el('div', undefined, 'management-court-art');
       court.setAttribute('aria-hidden', 'true');
       empty.append(court, el('h2', 'Bạn chưa có cụm sân'),
@@ -313,11 +401,13 @@
     const facility = selected || facilities.find(row => Number(row.is_active) === 1) || facilities[0];
     facilityId = String(facility.facility_id);
     const picker = select(facilities.map(row => [row.facility_id, row.facility_name]), facilityId);
-    const facilityField = el('div');
-    labeledField(facilityField, 'Cụm sân', picker);
-    toolbar.prepend(facilityField);
+    const facilityField = el('label');
+    const pickerIcon = el('i', undefined, 'bi bi-buildings facility-picker-icon');
+    pickerIcon.setAttribute('aria-hidden', 'true');
+    facilityField.append(el('span', 'Cụm sân đang xem'), picker);
+    toolbar.append(pickerIcon, facilityField);
     picker.onchange = () => { facilityId = picker.value; render(); };
-    const summary = el('article', undefined, 'management-facility');
+    const summary = el('article', undefined, 'management-facility management-glow-frame');
     const title = el('h2', facility.facility_name);
     const details = el('div');
     details.append(title, el('p', [facility.address, facility.district, facility.city].filter(Boolean).join(', ')),
@@ -325,9 +415,15 @@
         Number(facility.is_overnight) ? 'Đóng cửa ngày hôm sau' : '',
         'Hủy trước ' + facility.cancel_before_minutes + ' phút'].filter(Boolean).join(' · ')));
     const active = Number(facility.is_active) === 1;
+    const mapsLink = mapsAddressLink('Xem địa chỉ trên Google Maps');
+    const pin = facility.latitude != null && facility.longitude != null
+      ? readCoordinates(facility.latitude + ',' + facility.longitude) : null;
+    updateMapsLink(mapsLink, pin ? coordinatesQuery(pin)
+      : mapsQuery(facility.address, facility.district, facility.city));
     summary.append(details, group(
       badge(active ? 'Đang hoạt động' : 'Tạm ngừng', active ? 'positive' : 'neutral'),
-      managementButton('Sửa cụm sân', () => editFacility(facility)),
+      mapsLink,
+      managementButton('Sửa cụm sân', () => editFacility(facility), 'secondary', 'pencil-square'),
     ));
     outlet.replaceChildren(toolbar, summary);
     observeText(toolbar, summary);
@@ -351,7 +447,7 @@
         },
       });
     }
-    const actions = group(managementButton('Thêm sân', () => openCourt(requestedSport), 'primary'));
+    const actions = group(managementButton('Thêm sân', () => openCourt(requestedSport), 'primary', 'plus-lg'));
     outlet.append(sectionHeading('Sân trong cụm', actions));
     if (!courts.length) {
       outlet.append(state('Cụm sân này chưa có sân con.'));
@@ -359,7 +455,7 @@
     const list = el('div', undefined, 'management-list management-courts');
     for (const court of courts) {
       const courtPath = path + '/' + court.court_id;
-      const card = el('article', undefined, 'management-card');
+      const card = el('article', undefined, 'management-card management-glow-frame');
       card.append(badge(courtStates[court.status] || 'Chưa rõ trạng thái',
         court.status === 'Available' ? 'positive' : 'neutral'),
       el('h3', court.court_name),
@@ -367,13 +463,13 @@
       el('p', 'Giá niêm yết ' + money.format(court.price_per_hour) + '/giờ'),
       el('p', Number(court.requires_approval) ? 'Chủ sân duyệt đơn' : 'Xác nhận tự động'));
       const editActions = group(
-        managementButton('Sửa sân', () => editCourt(courtPath, court)),
-        managementButton('Khung giờ và giá', () => pricingPanel(String(court.court_id))),
+        managementButton('Sửa sân', () => editCourt(courtPath, court), 'secondary', 'pencil-square'),
+        managementButton('Khung giờ và giá', () => pricingPanel(String(court.court_id)), 'secondary', 'calendar-week'),
       );
       const statusForm = el('form', undefined, 'management-actions');
       const status = select(Object.entries(courtStates), court.status);
       const save = managementButton('Đổi trạng thái', event => act(event, courtPath + '/status',
-        {status:status.value}, 'PATCH', 'Đã cập nhật trạng thái sân.'));
+        {status:status.value}, 'PATCH', 'Đã cập nhật trạng thái sân.'), 'secondary', 'arrow-repeat');
       save.disabled = true;
       status.onchange = () => { save.disabled = status.value === court.status; };
       labeledField(statusForm, 'Trạng thái mới', status);
@@ -407,7 +503,7 @@
       api('/facilities/mine'), ownerBookings(filters), api('/bookings/pending-approval'),
     ]);
     if (current !== version) return;
-    const form = el('form', undefined, 'management-actions management-toolbar management-filters');
+    const form = el('form', undefined, 'management-actions management-toolbar management-filters management-glow-frame');
     const facility = select([['', 'Tất cả cụm sân'], ...facilities.map(row => [row.facility_id, row.facility_name])],
       filters.facility_id);
     const status = select([['', 'Tất cả trạng thái'], ...Object.entries(bookingFilters)], filters.status);
@@ -433,7 +529,7 @@
     const actionable = new Set(pending.map(row => String(row.booking_id)));
     const list = el('div', undefined, 'management-list');
     for (const row of bookings) {
-      const card = el('article', undefined, 'management-card management-booking');
+      const card = el('article', undefined, 'management-card management-booking management-glow-frame');
       const venue = el('div');
       venue.append(el('h3', row.court_name), el('p', row.facility_name),
         el('p', 'Mã đơn ' + row.booking_code, 'management-code'));
@@ -517,7 +613,7 @@
     ]);
     if (current !== version) return;
     const customers = groupCustomers(bookings);
-    const toolbar = el('div', undefined, 'management-toolbar customer-toolbar');
+    const toolbar = el('div', undefined, 'management-toolbar customer-toolbar management-glow-frame');
     const search = el('input');
     Object.assign(search, {type:'search', value:customerSearch, placeholder:'Nhập tên hoặc số điện thoại'});
     labeledField(toolbar, 'Tìm khách hàng', search);
@@ -554,7 +650,7 @@
       tableHeader.setAttribute('aria-hidden', 'true');
       tableHeader.append(el('span', 'Khách hàng'), el('span', 'Đặt gần nhất'), el('span', 'Số đơn'), el('span', 'Lịch đặt'));
       for (const customer of matches) {
-        const item = el('li', undefined, 'customer-row');
+        const item = el('li', undefined, 'customer-row management-glow-frame');
         const contact = el('div', undefined, 'customer-contact');
         const identity = el('div');
         const nameParts = customer.name.replace(/\s*\([^)]*\)\s*$/u, '').match(/\p{L}[\p{L}\p{M}]*/gu) ?? [];
@@ -626,7 +722,7 @@
   }
 
   function overviewBreakdown(title, rows, total, format) {
-    const section = el('section', undefined, 'management-card management-overview-panel');
+    const section = el('section', undefined, 'management-card management-overview-panel management-glow-frame');
     section.append(el('h2', title));
     const list = el('ul', undefined, 'management-overview-breakdown');
     for (const [label, count] of rows) {
@@ -649,6 +745,7 @@
 
   async function cashFlowView(current) {
     const controls = group();
+    controls.classList.add('management-glow-frame', 'cash-flow-controls');
     const period = select([['7', '7 ngày'], ['30', '30 ngày'], ['90', '90 ngày']], cashFlowDays);
     labeledField(controls, 'Kỳ báo cáo', period);
     period.onchange = () => { cashFlowDays = period.value; render(); };
@@ -681,12 +778,12 @@
       ['Tiền đã thu', gross], ['Tiền đã hoàn', refunds], ['Thu ròng', gross - refunds],
       ['Giá thuê dự kiến sắp tới', upcoming],
     ]) {
-      const metric = el('div', undefined, 'management-card management-overview-metric');
+      const metric = el('div', undefined, 'management-card management-overview-metric management-glow-frame');
       metric.append(el('dt', label), el('dd', format(amount)));
       metrics.append(metric);
     }
 
-    const daily = el('section', undefined, 'management-card cash-flow-daily');
+    const daily = el('section', undefined, 'management-card cash-flow-daily management-glow-frame');
     daily.append(el('h2', 'Thu và hoàn tiền theo ngày'));
     if (report.transactions.length) {
       const legend = el('div', undefined, 'cash-flow-legend');
@@ -757,7 +854,7 @@
   }
 
   function priceChart(title, rows, scale, hourly) {
-    const card = el('section', undefined, 'management-card management-price-chart');
+    const card = el('section', undefined, 'management-card management-price-chart management-glow-frame');
     card.append(el('h3', title));
     if (!rows.length) {
       card.append(state('Chưa có sân tại cụm đang hoạt động.'));
@@ -817,7 +914,7 @@
       });
       if (current !== version) return;
 
-      const controls = el('div', undefined, 'management-price-controls');
+      const controls = el('div', undefined, 'management-price-controls management-glow-frame');
       const mode = labeledField(controls, 'Thời gian', select([['all', 'Toàn thời gian'], ['hour', 'Theo giờ']], 'all'));
       const hours = el('div', undefined, 'management-price-controls');
       const day = labeledField(hours, 'Ngày trong tuần', select(rentalDays.map((name, i) => [String(i), name === 'CN' ? 'Chủ nhật' : `Thứ ${i + 2}`]), '0'));
@@ -874,7 +971,7 @@
       ['Tài khoản chủ sân', owners.length], ['Chủ sân chờ duyệt', pending],
       ['Sân đã đăng ký tại cụm hoạt động', courts.total], ['Sân đang nhận đặt', occupancy.total],
     ]) {
-      const metric = el('div', undefined, 'management-card management-overview-metric');
+      const metric = el('div', undefined, 'management-card management-overview-metric management-glow-frame');
       metric.append(el('dt', label), statNumber('dd', count));
       metrics.append(metric);
     }
@@ -907,7 +1004,7 @@
     const all = el('div', undefined, 'management-list');
     for (const row of accounts) {
       const awaiting = row.role === 'OWNER' && row.status === 'Inactive';
-      const card = el('article', undefined, 'management-card management-account');
+      const card = el('article', undefined, 'management-card management-account management-glow-frame');
       const info = el('div');
       info.append(el('h3', row.full_name), el('p', [row.email, row.phone].filter(Boolean).join(' · ')));
       const labels = group(badge(roleNames[row.role] || row.role, 'neutral'),
@@ -1134,6 +1231,7 @@
 
   function render(focusHeading = false, message = '', isError = false) {
     const current = ++version;
+    clearManagementGlow();
     pageActions.replaceChildren();
     overviewObserver?.disconnect();
     priceObserver?.disconnect();
@@ -1142,6 +1240,11 @@
     const hash = ['#dat-san', '#finder-area'].includes(location.hash) ? '#hero' : location.hash;
     if (hash !== location.hash) history.replaceState(null, '', hash);
     const show = hash === '#quan-ly' || hash.startsWith('#quan-ly/');
+    const oldVerificationLink = hash.split('?')[0] === '#quan-ly/xac-thuc-chu-san';
+    const isRegistration = hash === ownerRegistrationRoute || oldVerificationLink;
+    const role = user?.role;
+    const authorized = role === 'OWNER' || role === 'ADMIN';
+    workspace.classList.toggle('is-management-dark', show && authorized && !isRegistration);
     const wasManaging = !workspace.hidden;
     if (panel.open && (focusHeading || body.querySelector('.customer-history'))) panel.close();
     if (user?.role !== 'OWNER') {
@@ -1166,8 +1269,7 @@
     }
     sportdiMotion.cancel(landingCover);
     showNotice(message, isError);
-    const oldVerificationLink = hash.split('?')[0] === '#quan-ly/xac-thuc-chu-san';
-    if (hash === ownerRegistrationRoute || oldVerificationLink) {
+    if (isRegistration) {
       if (oldVerificationLink) {
         history.replaceState(null, '', ownerRegistrationRoute);
         showNotice('Sportdi đã chuyển sang xác thực bằng mã. Hãy nhập email để nhận mã mới.');
@@ -1183,9 +1285,7 @@
       animateScreen(ownerRegistrationRoute);
       return;
     }
-    const role = user?.role;
     const requestedRole = managementRoleForRoute(hash);
-    const authorized = role === 'OWNER' || role === 'ADMIN';
     backToLogin.hidden = role !== 'ADMIN';
     workspace.classList.toggle('is-admin', role === 'ADMIN');
     workspace.classList.toggle('is-guest', !authorized);

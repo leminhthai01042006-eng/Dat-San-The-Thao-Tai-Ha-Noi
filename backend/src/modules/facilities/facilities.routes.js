@@ -6,6 +6,13 @@ const { isValidImageUrl } = require("../image-url");
 
 const router = express.Router();
 
+function validCoordinates(latitude, longitude) {
+  if (latitude === undefined && longitude === undefined) return true;
+  if (latitude === null && longitude === null) return true;
+  return Number.isFinite(latitude) && Math.abs(latitude) <= 90
+    && Number.isFinite(longitude) && Math.abs(longitude) <= 180;
+}
+
 function isValidCancellationWindow(value) {
   return value === undefined || (Number.isInteger(value) && value >= 0 && value <= 10080);
 }
@@ -13,7 +20,8 @@ function isValidCancellationWindow(value) {
 router.get("/", async (_request, response) => {
   try {
     const [facilities] = await db.query(`
-      SELECT facility_id, facility_name, address, district, image_url, cancel_before_minutes
+      SELECT facility_id, facility_name, address, district, city, image_url, cancel_before_minutes,
+             latitude, longitude
       FROM FACILITIES
       WHERE is_active = 1 AND deleted_at IS NULL
       ORDER BY facility_name, facility_id
@@ -100,7 +108,8 @@ router.get("/mine", requireAuth, async (request, response) => {
   try {
     const [facilities] = await db.execute(
       `SELECT facility_id, facility_name, address, district, city, hotline,
-              open_time, close_time, is_overnight, is_active, image_url, cancel_before_minutes
+              open_time, close_time, is_overnight, is_active, image_url, cancel_before_minutes,
+              latitude, longitude
        FROM FACILITIES
        WHERE owner_id = ? AND deleted_at IS NULL
        ORDER BY facility_name, facility_id`,
@@ -120,7 +129,7 @@ router.post("/", requireAuth, async (request, response) => {
     });
   }
 
-  const { facility_name, address, district, city, hotline, image_url, cancel_before_minutes } =
+  const { facility_name, address, district, city, hotline, image_url, cancel_before_minutes, latitude, longitude } =
     request.body ?? {};
 
   const fields = [
@@ -157,6 +166,9 @@ router.post("/", requireAuth, async (request, response) => {
   }
 
   const venueCode = `FAC-${randomBytes(10).toString("hex")}`;
+  if (!validCoordinates(latitude, longitude)) {
+    return response.status(400).json({ error: "Vui lòng nhập đủ vĩ độ và kinh độ hợp lệ." });
+  }
 
   try {
     const [result] = await db.execute(
@@ -170,9 +182,11 @@ router.post("/", requireAuth, async (request, response) => {
         hotline,
         owner_id,
         image_url,
-        cancel_before_minutes
+        cancel_before_minutes,
+        latitude,
+        longitude
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, DEFAULT(cancel_before_minutes)))
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, DEFAULT(cancel_before_minutes)), ?, ?)
     `,
       [
         venueCode,
@@ -184,6 +198,8 @@ router.post("/", requireAuth, async (request, response) => {
         request.user.user_id,
         image_url?.trim() ?? null,
         cancel_before_minutes ?? null,
+        latitude ?? null,
+        longitude ?? null,
       ],
     );
 
@@ -224,6 +240,8 @@ router.put("/:facilityId", requireAuth, async (request, response) => {
     close_time,
     image_url,
     cancel_before_minutes,
+    latitude,
+    longitude,
   } = request.body ?? {};
 
   const fields = [
@@ -273,6 +291,9 @@ router.put("/:facilityId", requireAuth, async (request, response) => {
   }
 
   const isOvernight = close_time <= open_time;
+  if (!validCoordinates(latitude, longitude)) {
+    return response.status(400).json({ error: "Vui lòng nhập đủ vĩ độ và kinh độ hợp lệ." });
+  }
 
   try {
     const [result] = await db.execute(
@@ -281,7 +302,9 @@ router.put("/:facilityId", requireAuth, async (request, response) => {
       SET facility_name = ?, address = ?, district = ?, city = ?,
           hotline = ?, open_time = ?, close_time = ?, is_overnight = ?,
           image_url = IF(?, ?, image_url),
-          cancel_before_minutes = COALESCE(?, cancel_before_minutes)
+          cancel_before_minutes = COALESCE(?, cancel_before_minutes),
+          latitude = IF(?, ?, latitude),
+          longitude = IF(?, ?, longitude)
       WHERE facility_id = ?
         AND owner_id = ?
         AND deleted_at IS NULL
@@ -298,6 +321,10 @@ router.put("/:facilityId", requireAuth, async (request, response) => {
         image_url !== undefined,
         image_url?.trim() ?? null,
         cancel_before_minutes ?? null,
+        latitude !== undefined,
+        latitude ?? null,
+        longitude !== undefined,
+        longitude ?? null,
         facilityId,
         request.user.user_id,
       ],

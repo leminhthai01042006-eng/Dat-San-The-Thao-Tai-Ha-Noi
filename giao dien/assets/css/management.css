@@ -124,7 +124,7 @@ a { text-decoration: none; }
   .management.is-guest :is(.guest-booking-link, .management-state),
   :where(#panel[open].panel-enter #panel-body) > :is(label, strong, p, button),
   :where(#panel[open]) :is(.customer-history-contact, .customer-history-entry),
-  :where(#panel[open] form) > :is(label, fieldset, button, .management-actions) {
+  :where(#panel[open] form) > :is(label, fieldset, button, .management-actions, #facility-pin-help, .facility-maps-link) {
     animation: sportdi-text-rise .56s cubic-bezier(.18,.78,.22,1) var(--text-delay, 0ms) backwards;
   }
   .management-sidebar nav a { --text-delay: 90ms; }
@@ -766,6 +766,173 @@ a { text-decoration: none; }
 }
 .management-button:is(a, span) { display: inline-flex; align-items: center; gap: 7px; }
 
+.facility-maps-link .bi { margin-inline-end: 0; }
+
+.management.is-management-dark {
+  --management-ink: #eff5ff;
+  --management-muted: #bacbe3;
+  --management-border: #344c69;
+  --management-blue: #c2ddff;
+  --management-surface: #111f33;
+  --chart-blue: #80bbff;
+  --chart-refund: #f7ad73;
+  --chart-price-low: #64dbce;
+  color: var(--management-ink);
+  background: #08111e;
+}
+.management.is-management-dark .management-main {
+  background: radial-gradient(ellipse at 90% 0%, #172f53 0%, transparent 36rem),
+    linear-gradient(145deg, #0f1b2e, #080f1a 76%);
+}
+.management.is-management-dark .management-main section { color: var(--management-ink); }
+.management.is-management-dark .management-sidebar {
+  background: #0b1423;
+  border-color: #2d405a;
+  color: #c5d4e9;
+}
+.management.is-management-dark .management-sidebar :is(a:not(.management-brand), button):is(:hover, [aria-current]) {
+  background: #203a5a;
+  color: #f0f7ff;
+}
+.management.is-management-dark :is(.management-profile, .management-sidebar-exits) { border-color: #2d405a; }
+.management.is-management-dark #management-role { color: #9eb3cf; }
+.management.is-management-dark .management-brand .sportdi-logo {
+  filter: grayscale(1) invert(1) contrast(1.48) sepia(.24) hue-rotate(165deg) saturate(1.8);
+  mix-blend-mode: screen;
+}
+.management.is-management-dark :is(.management-glow-frame, .management-state) {
+  background: var(--management-surface);
+}
+.management.is-management-dark :is(.management-card, .management-facility, .management-empty, .management-state, .management-toolbar, .cash-flow-controls, .management-price-controls.management-glow-frame) {
+  box-shadow: 0 6px 20px #03091540;
+}
+.management.is-management-dark :is(.management-toolbar, .cash-flow-controls, .management-price-controls.management-glow-frame) {
+  padding: 12px 14px;
+  border: 1px solid var(--management-border);
+  border-radius: 14px;
+}
+.management.is-management-dark .cash-flow-controls { margin-bottom: 16px; }
+.management.is-management-dark .management-facility-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: min(100%, 410px);
+  padding: 12px 14px;
+}
+.management.is-management-dark .management-facility-picker label { max-width: none; }
+.facility-picker-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #41638d;
+  border-radius: 11px;
+  color: #c4e1ff;
+  background: #1e3654;
+  font-size: 19px;
+}
+.management.is-management-dark .management-facility-picker select { width: 100%; }
+.management.is-management-dark :is(select, input, textarea) {
+  color-scheme: dark;
+  background: #142842;
+  color: #f0f6ff;
+  border-color: #53739d;
+}
+.management.is-management-dark input::placeholder { color: var(--management-muted); opacity: 1; }
+.management.is-management-dark select option {
+  color: #eff5ff;
+  background: #14243a;
+}
+.management.is-management-dark .management-button {
+  background: #182b46;
+  border-color: #4d6c95;
+  color: #e2efff;
+}
+.management.is-management-dark .management-button.is-primary {
+  background: #9bc8ff;
+  border-color: #9bc8ff;
+  color: #0a2240;
+}
+.management.is-management-dark .management-button.is-danger {
+  background: #372333;
+  border-color: #986174;
+  color: #ffd2d9;
+}
+.management.is-management-dark .management-button:disabled {
+  opacity: 1;
+  background: #172437;
+  border-color: #3c536d;
+  color: #98aac4;
+}
+.management.is-management-dark .management-button:not(:disabled):is(:hover, :focus-visible) {
+  background: #233c5e;
+  border-color: #86b9f9;
+  color: white;
+  box-shadow: 0 0 14px #75b6ff38;
+}
+.management.is-management-dark .management-button.is-primary:not(:disabled):is(:hover, :focus-visible) {
+  background: #c4e0ff;
+  color: #0a2240;
+}
+.management.is-management-dark .management-button.is-danger:not(:disabled):is(:hover, :focus-visible) {
+  background: #512d3c;
+  border-color: #f6a5b6;
+  color: #ffe5e9;
+}
+.management.is-management-dark .management-badge { background: #273a55; color: #e0ebfb; }
+.management.is-management-dark .management-badge.is-positive { background: #183d3a; color: #a9ead0; }
+.management.is-management-dark .management-badge.is-attention { background: #4b361d; color: #ffe0a1; }
+.management.is-management-dark .management-notice { background: #183d3a; color: #a9ead0; }
+.management.is-management-dark .management-notice.is-error { background: #512d3c; color: #ffe5e9; }
+.management.is-management-dark .customer-list-header { background: #203650; color: var(--management-ink); }
+.management.is-management-dark .customer-avatar { background: #254467; }
+.management.is-management-dark .management-overview-metric { border-top-color: var(--chart-blue); }
+.management.is-management-dark .management-overview-bar { background: #2a405c; }
+.management.is-management-dark .management-overview-bar span { background: var(--chart-blue); }
+.management.is-management-dark .cash-flow-columns {
+  background: repeating-linear-gradient(to top, transparent 0 32px, #304660 33px 34px);
+}
+.management.is-management-dark .cash-flow-columns span,
+.management.is-management-dark .cash-flow-legend span::before { background: var(--chart-blue); }
+.management.is-management-dark .cash-flow-columns span:nth-child(2),
+.management.is-management-dark .cash-flow-legend span:nth-child(2)::before { background: var(--chart-refund); }
+.management.is-management-dark .management-price-chart {
+  --price-high: var(--chart-blue);
+  --price-low: var(--chart-price-low);
+}
+.management.is-management-dark .management-price-legend li::before { background: var(--chart-blue); }
+.management.is-management-dark .management-price-legend .is-low::before { background: var(--chart-price-low); }
+.management.is-management-dark :is(.management-price-plot, .management-price-axis div) { border-color: #526983; }
+.management.is-management-dark .management-glow-frame { position: relative; isolation: isolate; }
+.management.is-management-dark .management-glow-frame::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--management-glow-x, 50%) var(--management-glow-y, 50%),
+    #6faeff50, #4a8ad91f 52%, transparent);
+  opacity: 0;
+}
+.management.is-management-dark .management-glow-frame:has(:focus-visible) {
+  border-color: #88bdfd;
+  box-shadow: 0 0 14px #75b6ff30;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .management.is-management-dark .management-glow-frame { transition: border-color .25s ease, box-shadow .28s ease; }
+  .management.is-management-dark .management-glow-frame::before { transition: opacity .3s ease; }
+  .management.is-management-dark .management-glow-frame[data-management-glow]::before { opacity: 1; }
+  .management.is-management-dark .management-glow-frame[data-management-glow] {
+    border-color: #6ca0db;
+    box-shadow: 0 0 22px #4787cb38;
+  }
+  .management.is-management-dark .management-button:not(:disabled) {
+    transition: background-color .2s ease, border-color .2s ease, box-shadow .28s ease;
+  }
+}
+
 #panel {
   --heading-color: var(--management-ink);
   --heading-font: Harmony, system-ui, sans-serif;
@@ -781,6 +948,7 @@ a { text-decoration: none; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .dialog-head h2 { margin: 0; font-size: 1.45rem; letter-spacing: -.025em; }
 #panel label { margin-bottom: 11px; }
+#panel .facility-maps-link { width: fit-content; margin-bottom: 12px; }
 .court-facility-filter-status { color: var(--management-muted); margin: 0 0 12px; }
 #panel-body .item {
   display: flex;

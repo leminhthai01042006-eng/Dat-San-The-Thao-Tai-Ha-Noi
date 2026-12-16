@@ -345,9 +345,9 @@ ON sports_court_booking.USERS
 TO 'courtpulse_app'@'localhost';
 
 GRANT INSERT (venue_code, facility_name, address, district, city, hotline, owner_id,
-              image_url, cancel_before_minutes),
+              image_url, cancel_before_minutes, latitude, longitude),
       UPDATE (facility_name, address, district, city, hotline,
-              open_time, close_time, is_overnight, image_url, cancel_before_minutes)
+              open_time, close_time, is_overnight, image_url, cancel_before_minutes, latitude, longitude)
 ON sports_court_booking.FACILITIES
 TO 'courtpulse_app'@'localhost';
 
@@ -387,6 +387,22 @@ Quyền ghi được giới hạn theo các cột mà API sử dụng. Backend g
 khi cập nhật các đơn quá hạn giữ chỗ.
 
 ### Nâng cấp database hiện có
+
+#### Ghim vị trí cụm sân
+
+Nếu bảng `FACILITIES` chưa có `latitude` và `longitude`, sao lưu cơ sở dữ liệu rồi vào MySQL bằng tài khoản quản trị từ thư mục gốc của repo. Chạy một lần:
+
+```sql
+SOURCE backend/migrations/004_facility_coordinates.sql;
+GRANT INSERT (latitude, longitude), UPDATE (latitude, longitude)
+ON sports_court_booking.FACILITIES TO 'courtpulse_app'@'localhost';
+```
+
+Với bản cài mới từ `csdl.sql`, hai cột đã có sẵn. Cấp quyền theo mục Quyền MySQL và bỏ qua lệnh `SOURCE` ở trên.
+
+Trên Web, chủ sân mở **Thêm cụm sân** hoặc **Sửa cụm sân**, nhập địa chỉ, mở Google Maps và sao chép cặp tọa độ từ vị trí đã chọn. Dán cặp tọa độ và bấm **Xem ghim trên Google Maps** để kiểm tra trước khi lưu. Để bỏ ghim, xóa nội dung ô tọa độ rồi lưu. Trên App có bản cập nhật màn chi tiết cụm sân, nút **Xem địa chỉ** mở ghim đã lưu. Cụm sân chưa có ghim vẫn hiển thị địa chỉ chữ. [Hợp đồng API tọa độ cụm sân](docs/facility-location-api.md).
+
+#### Các migration trước đây
 
 Với database `sports_court_booking` đã cài từ `csdl.sql`, dùng tài khoản quản trị MySQL để chạy migration dưới đây từ thư mục gốc của repo.
 

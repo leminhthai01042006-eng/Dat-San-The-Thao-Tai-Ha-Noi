@@ -101,6 +101,8 @@ CREATE TABLE `FACILITIES` (
   `address` VARCHAR(255) NOT NULL,
   `district` VARCHAR(100) NOT NULL,
   `city` VARCHAR(100) NOT NULL,
+  `latitude` DECIMAL(10,7) NULL,
+  `longitude` DECIMAL(10,7) NULL,
   `timezone` VARCHAR(50) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh' COMMENT 'Hiện chỉ hỗ trợ Asia/Ho_Chi_Minh (xem CHECK)',
   `hotline` VARCHAR(20) NOT NULL,
   `open_time` TIME NOT NULL DEFAULT '05:00:00' COMMENT 'Giờ mở cửa (giờ VN)',
@@ -122,7 +124,12 @@ CREATE TABLE `FACILITIES` (
     (`is_overnight` = 0 AND `close_time` > `open_time`)
     OR (`is_overnight` = 1 AND `close_time` <= `open_time`)
   ),
-  CONSTRAINT `chk_venues_timezone` CHECK (`timezone` = 'Asia/Ho_Chi_Minh')
+  CONSTRAINT `chk_venues_timezone` CHECK (`timezone` = 'Asia/Ho_Chi_Minh'),
+  CONSTRAINT `chk_facility_coordinates` CHECK (
+    (`latitude` IS NULL AND `longitude` IS NULL)
+    OR (`latitude` IS NOT NULL AND `longitude` IS NOT NULL
+      AND `latitude` BETWEEN -90 AND 90 AND `longitude` BETWEEN -180 AND 180)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================================================
