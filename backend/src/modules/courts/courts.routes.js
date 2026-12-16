@@ -68,7 +68,8 @@ router.get(
     try {
       const [courts] = await db.execute(
         `
-      SELECT c.court_id, c.status, f.open_time, f.close_time, f.is_overnight,
+      SELECT c.court_id, c.status, c.requires_approval, c.price_per_hour,
+             f.open_time, f.close_time, f.is_overnight,
              c.image_url, f.cancel_before_minutes
       FROM COURTS AS c
       JOIN FACILITIES AS f ON f.facility_id = c.facility_id
