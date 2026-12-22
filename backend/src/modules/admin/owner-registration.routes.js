@@ -45,6 +45,22 @@ module.exports = function createOwnerRegistration({ deliver = sendVerification, 
     fromIp.count++;
     requestsByIp.set(req.ip, fromIp);
     requestsByEmail.set(email, { expires: now + emailCooldown });
+
+    try {
+      const [users] = await db.execute(
+        "SELECT 1 FROM USERS WHERE email = ? AND active_flag = 1 LIMIT 1",
+        [email],
+      );
+      if (users.length) {
+        requestsByEmail.delete(email);
+        return res.status(409).json({ error: "Email này đã được sử dụng. Vui lòng dùng email khác." });
+      }
+    } catch (error) {
+      requestsByEmail.delete(email);
+      console.error("Không kiểm tra được email đăng ký chủ sân:", error.code || error.name);
+      return res.status(500).json({ error: "Chưa kiểm tra được email. Vui lòng thử lại sau." });
+    }
+
     const challengeId = randomBytes(32).toString("base64url");
     const code = String(randomInt(100000000)).padStart(8, "0");
     const entry = { email, hash: codeHash(challengeId, code), expires: now + codeLifetime, attempts: 0, inUse: false };

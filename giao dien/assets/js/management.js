@@ -380,7 +380,7 @@
     const [facilities, sports] = await Promise.all([api('/facilities/mine'), api('/facilities/sports')]);
     if (current !== version) return;
     const toolbar = el('div', undefined, 'management-toolbar management-facility-picker management-glow-frame');
-    const sportNames = new Map(sports.map(row => [row.sport_code, row.name]));
+    const sportNames = new Map(sports.map(row => [row.sport_code, priceSports.get(row.sport_code) ?? row.name]));
     const sportOptions = [...facilitySportRoutes.keys()]
       .filter(code => sportNames.has(code)).map(code => [code, sportNames.get(code)]);
     function addFacilityButton() {
@@ -981,7 +981,10 @@
         ['Đang hoạt động', owners.filter(owner => owner.status === 'Active').length],
         ['Chờ duyệt', pending], ['Đã khóa', owners.filter(owner => owner.status === 'Locked').length],
       ], owners.length),
-      overviewBreakdown('Sân theo môn', courts.sports.map(sport => [sport.name, Number(sport.court_count)]), courts.total),
+      overviewBreakdown('Sân theo môn', courts.sports.map(sport => [
+        priceSports.get(sport.sport_code) ?? sport.name,
+        Number(sport.court_count),
+      ]), courts.total),
     );
     pageActions.append(managementButton('Làm mới', () => render()));
     outlet.replaceChildren(metrics, panels);
@@ -1126,6 +1129,20 @@
       input.placeholder = label.textContent;
       const title = el('span', label.textContent, 'visually-hidden');
       label.replaceChildren(title, input);
+      if (input.type === 'password') {
+        const field = el('div', undefined, 'management-password-field');
+        const toggle = withControlIcon(el('button', undefined, 'management-password-toggle'), 'eye-slash');
+        toggle.type = 'button';
+        toggle.setAttribute('aria-label', 'Hiện mật khẩu');
+        toggle.onclick = () => {
+          const visible = input.type === 'password';
+          input.type = visible ? 'text' : 'password';
+          toggle.firstElementChild.className = 'bi bi-' + (visible ? 'eye' : 'eye-slash');
+          toggle.setAttribute('aria-label', visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+        };
+        label.replaceWith(field);
+        field.append(label, toggle);
+      }
     }
     const choices = el('fieldset', undefined, 'management-role-choices');
     const options = el('div', undefined, 'management-role-options');
@@ -1134,10 +1151,11 @@
       const option = el('label');
       const radio = el('input');
       Object.assign(radio, {type:'radio', name:'management_role', value:role, required:true});
-      option.append(radio, el('span', roleNames[role]));
+      const caption = el('span', roleNames[role], 'management-role-caption');
+      option.append(radio, withControlIcon(caption, role === 'ADMIN' ? 'shield-check' : 'building'));
       options.append(option);
     }
-    const submit = el('button', 'Đăng nhập', 'management-button is-primary');
+    const submit = withControlIcon(el('button', 'Đăng nhập', 'management-button is-primary'), 'box-arrow-in-right');
     submit.type = 'submit';
     const loginError = el('p', '', 'management-login-error');
     loginError.setAttribute('role', 'alert');
@@ -1309,7 +1327,7 @@
         managementButton('Đăng xuất', event => signOut(event, current)),
       );
       else {
-        const register = el('a', 'Đăng ký ngay', 'management-guest-link');
+        const register = withControlIcon(el('a', 'Đăng ký ngay', 'management-guest-link'), 'person-plus');
         register.href = ownerRegistrationRoute;
         register.setAttribute('aria-label', 'Đăng ký tài khoản chủ sân');
         description.append('Bạn chưa có tài khoản? ', register);

@@ -120,7 +120,7 @@ a { text-decoration: none; }
   .management [data-text-pending]:not(:focus-within) { opacity: 0; }
   .management .text-enter,
   .management-sidebar :is(.management-profile, nav a, .management-sidebar-exits),
-  .management-guest-form > :is(label, fieldset, button, .management-actions),
+  .management-guest-form > :is(label, fieldset, button, .management-actions, .management-password-field),
   .management.is-guest :is(.guest-booking-link, .management-state),
   :where(#panel[open].panel-enter #panel-body) > :is(label, strong, p, button),
   :where(#panel[open]) :is(.customer-history-contact, .customer-history-entry),
@@ -644,6 +644,7 @@ a { text-decoration: none; }
 }
 .management-login-error:empty { display: none; }
 .management.is-guest .management-guest-link { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
+.management-guest-link > .bi { margin-inline-end: .3em; }
 .management.is-guest .management-guest-form label { color: #fff; font-weight: 400; }
 .management.is-guest .management-guest-form input:not([type=radio]) {
   --guest-glow-surface: var(--guest-control);
@@ -659,6 +660,27 @@ a { text-decoration: none; }
   min-height: clamp(50px, 7.5vh, 80px);
   font-size: clamp(1.15rem, 1.9vw, 2.1rem);
 }
+.management-password-field { position: relative; }
+.management.is-guest .management-login-form .management-password-field input { padding-inline-end: 60px; }
+.management-password-toggle {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #c8e4fb;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.management-password-toggle:hover { background: #25374e; color: #fff; }
+.management-password-toggle:focus-visible { outline: 2px solid #bce5ff; outline-offset: 1px; }
 .management-guest-form input::placeholder { color: #fff; opacity: 1; }
 .management-role-choices { min-width: 0; }
 .management-role-options {
@@ -717,6 +739,7 @@ a { text-decoration: none; }
 }
 .management.is-guest .management-role-choices label:hover { background: #25374e; }
 .management-role-choices label span { position: relative; z-index: 2; pointer-events: none; }
+.management-role-caption { display: inline-flex; align-items: center; justify-content: center; gap: .35em; }
 .management-role-choices label:has(input:focus-visible) { outline: 3px solid #bce5ff; outline-offset: 3px; }
 .management-role-choices input[type=radio] { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .management.is-guest .management-button {
