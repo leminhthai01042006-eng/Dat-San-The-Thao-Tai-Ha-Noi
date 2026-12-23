@@ -79,6 +79,13 @@ a { text-decoration: none; }
 }
 .management-sidebar [aria-current] { font-weight: 700; }
 .management-sidebar i { font-size: 1rem; }
+#management-booking-dot {
+  flex: 0 0 7px;
+  height: 7px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: #fff;
+}
 .management-sidebar .management-brand {
   width: fit-content;
   max-width: 100%;

@@ -74,6 +74,8 @@
   glowPointer.addEventListener('change', clearManagementGlow);
 
   const links = workspace.querySelectorAll('[data-management-role]');
+  const bookingDot = byId('management-booking-dot');
+  const bookingLink = bookingDot.closest('a');
   const routes = {
     facilities:'#quan-ly/cum-san',
     bookings:'#quan-ly/don-dat',
@@ -113,6 +115,7 @@
   let textObserver;
   let overviewObserver;
   let priceObserver;
+  let bookingWatch;
 
   function showNotice(message, isError = false) {
     notice.hidden = !message;
@@ -498,6 +501,61 @@
     });
   }
 
+  function showBookingDot(unread) {
+    bookingDot.hidden = !unread;
+    if (unread) bookingLink.setAttribute('aria-label', 'Đơn đặt sân, có đơn mới');
+    else bookingLink.removeAttribute('aria-label');
+  }
+
+  function syncBookingWatch(ownerId) {
+    if (bookingWatch?.ownerId === ownerId) return;
+    clearInterval(bookingWatch?.timer);
+    bookingWatch = undefined;
+    showBookingDot(false);
+    if (!ownerId) return;
+
+    const key = 'sportdi:seen-owner-bookings:' + ownerId;
+    let seen = new Set();
+    try {
+      const ids = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(ids)) seen = new Set(ids);
+    } catch {
+      // The indicator still works for this page when storage is unavailable.
+    }
+    bookingWatch = {ownerId, key, seen, loading:false, timer:setInterval(checkNewBookings, 15000)};
+    void checkNewBookings();
+  }
+
+  async function checkNewBookings() {
+    const watch = bookingWatch;
+    if (!watch || watch.loading || document.hidden) return;
+    const seen = watch.seen;
+    watch.loading = true;
+    try {
+      const bookings = await ownerBookings({});
+      if (watch === bookingWatch && seen === watch.seen) {
+        showBookingDot(bookings.some(row => !seen.has(String(row.booking_id))));
+      }
+    } catch (error) {
+      if (watch === bookingWatch && error.status === 401) handleError(error, version);
+    } finally {
+      watch.loading = false;
+    }
+  }
+
+  function markBookingsSeen(bookings) {
+    if (!bookingWatch || Object.values(filters).some(Boolean)) return;
+    const ids = bookings.map(row => String(row.booking_id));
+    bookingWatch.seen = new Set(ids);
+    // Replacing the set lets the polling callback ignore an older response.
+    showBookingDot(false);
+    try {
+      localStorage.setItem(bookingWatch.key, JSON.stringify(ids));
+    } catch {
+      // The current page keeps its in-memory state.
+    }
+  }
+
   async function bookingsView(current) {
     const [facilities, bookings, pending] = await Promise.all([
       api('/facilities/mine'), ownerBookings(filters), api('/bookings/pending-approval'),
@@ -520,6 +578,7 @@
       render();
     };
     outlet.replaceChildren(form);
+    markBookingsSeen(bookings);
     if (!bookings.length) {
       outlet.append(state('Không có đơn đặt sân phù hợp.'));
       return;
@@ -1262,6 +1321,7 @@
     const isRegistration = hash === ownerRegistrationRoute || oldVerificationLink;
     const role = user?.role;
     const authorized = role === 'OWNER' || role === 'ADMIN';
+    syncBookingWatch(show && !isRegistration && role === 'OWNER' ? String(user.user_id) : undefined);
     workspace.classList.toggle('is-management-dark', show && authorized && !isRegistration);
     const wasManaging = !workspace.hidden;
     if (panel.open && (focusHeading || body.querySelector('.customer-history'))) panel.close();
@@ -1387,6 +1447,15 @@
     tile.onclick = () => { location.hash = hash; };
   }
   window.addEventListener('hashchange', () => render(true));
+  bookingLink.addEventListener('click', event => {
+    if (bookingDot.hidden || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    filters = {status:'', facility_id:'', date:''};
+    if (location.hash === routes.bookings) {
+      event.preventDefault();
+      render();
+    }
+  });
+  document.addEventListener('visibilitychange', checkNewBookings);
   document.addEventListener('sportdi:session', () => { if (ready) render(); });
   render();
   if (!landing.hidden) loadProcessSummary();
